@@ -37,7 +37,7 @@ export function UpgradeCard({ feature, compact = false }: { feature: string; com
           <div className={compact ? "min-w-0" : "max-w-md"}>
             <div className="font-semibold text-primary text-glow-primary">TiltCheck Pro</div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {feature} is part of the Pro insight layer. $9.99 a month — cheaper than the leak it finds.
+              {feature} is part of the Pro insight layer. $7 a month, cheaper than the leak it finds.
             </p>
             {checkout.isError && (
               <p className="mt-1 text-sm text-chart-2" data-testid="text-upgrade-error">

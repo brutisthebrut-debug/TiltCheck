@@ -4,8 +4,8 @@ services:
     runtime: node
     region: ohio
     plan: free
-    buildCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm install --frozen-lockfile && pnpm run build && pnpm --filter @workspace/db run push
-    startCommand: node --enable-source-maps ./artifacts/api-server/dist/index.mjs
+    buildCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm install --frozen-lockfile && pnpm run build
+    startCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm --filter @workspace/db run push && node --enable-source-maps ./artifacts/api-server/dist/index.mjs
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass
     envVars:
@@ -28,6 +28,12 @@ services:
       - key: VITE_CLERK_PUBLISHABLE_KEY
         sync: false
       - key: OPENAI_API_KEY
+        sync: false
+      - key: WHOP_API_KEY
+        sync: false
+      - key: WHOP_COMPANY_ID
+        sync: false
+      - key: WHOP_PLAN_ID
         sync: false
 
 databases:
