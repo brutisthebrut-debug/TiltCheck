@@ -19,6 +19,14 @@ export function formatCurrency(amount: number, hideDecimalsIfZero = true): strin
 
 export function formatDate(dateString: string): string {
   try {
+    // Date-only values are calendar dates, not instants. Parsing
+    // "2026-12-18" as UTC midnight renders Dec 17 in US timezones, so
+    // build a local date from the components instead.
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+    if (dateOnly) {
+      const [, year, month, day] = dateOnly;
+      return format(new Date(Number(year), Number(month) - 1, Number(day)), 'MMM d, yyyy');
+    }
     return format(new Date(dateString), 'MMM d, yyyy');
   } catch (e) {
     return dateString;
