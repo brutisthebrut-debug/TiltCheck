@@ -1039,7 +1039,10 @@ export default function Stats() {
       <Card className="bg-card">
         <CardHeader>
           <CardTitle>Sport Breakdown</CardTitle>
-          <CardDescription>Detailed statistics per sport</CardDescription>
+          <CardDescription>
+            Straight bets by sport. Parlays span sports, so they live in the Parlays card above.
+            {gradedBets < 5 && <> Early sample, rates swing hard until 5 graded plays.</>}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {sortedSportData.length === 0 ? (
