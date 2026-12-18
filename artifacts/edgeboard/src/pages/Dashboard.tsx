@@ -356,7 +356,7 @@ export default function Dashboard() {
 
       {/* Habit streaks — showing up and grading honestly, gamified */}
       {streaks && (
-        <div className="grid grid-cols-2 gap-4" data-testid="streak-strip">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4" data-testid="streak-strip">
           <div className={`flex items-center gap-3 rounded-lg border px-4 py-3 transition-all ${streaks.loggingStreakDays > 0 ? 'border-[#ff9900]/50 bg-[#ff9900]/10 glow-amber' : 'border-border/60 bg-card'}`}>
             <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${streaks.loggingStreakDays > 0 ? 'bg-[#ff9900]/20' : 'bg-muted'}`}>
               <Flame className={`h-5 w-5 ${streaks.loggingStreakDays > 0 ? 'text-[#ff9900] drop-shadow-[0_0_8px_rgba(255,153,0,0.8)]' : 'text-muted-foreground'}`} />
@@ -365,7 +365,7 @@ export default function Dashboard() {
               <div className={`font-mono text-xl font-bold leading-tight ${streaks.loggingStreakDays > 0 ? 'text-[#ff9900] text-glow-warning' : ''}`} data-testid="text-logging-streak">
                 {streaks.loggingStreakDays} {streaks.loggingStreakDays === 1 ? 'day' : 'days'}
               </div>
-              <div className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">
+              <div className="text-[11px] uppercase tracking-wide leading-tight text-muted-foreground">
                 Logging streak{streaks.longestLoggingStreakDays > streaks.loggingStreakDays ? ` · best ${streaks.longestLoggingStreakDays}` : ''}
               </div>
             </div>
@@ -380,7 +380,7 @@ export default function Dashboard() {
                   ? `${streaks.overdueCount} overdue`
                   : `${streaks.settleStreakDays} ${streaks.settleStreakDays === 1 ? 'day' : 'days'}`}
               </div>
-              <div className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">
+              <div className="text-[11px] uppercase tracking-wide leading-tight text-muted-foreground">
                 {streaks.overdueCount > 0 ? 'Grade them to restart the streak' : 'Everything graded'}
               </div>
             </div>
