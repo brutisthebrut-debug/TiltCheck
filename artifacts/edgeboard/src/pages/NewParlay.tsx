@@ -457,12 +457,12 @@ export default function NewParlay() {
                     )}
                   />
 
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <FormField
                       control={form.control}
                       name={`legs.${index}.pick`}
                       render={({ field }) => (
-                        <FormItem className="col-span-1">
+                        <FormItem className="min-w-0">
                           <FormLabel className="text-xs">Pick</FormLabel>
                           <FormControl>
                             <Input className="h-9" placeholder="Chiefs -3.5" {...field} />
@@ -476,7 +476,7 @@ export default function NewParlay() {
                       control={form.control}
                       name={`legs.${index}.odds`}
                       render={({ field }) => (
-                        <FormItem className="col-span-1">
+                        <FormItem className="min-w-0">
                           <FormLabel className="text-xs">Odds</FormLabel>
                           <FormControl>
                             <OddsInput
@@ -496,7 +496,7 @@ export default function NewParlay() {
                       control={form.control}
                       name={`legs.${index}.gameDate`}
                       render={({ field }) => (
-                        <FormItem className="col-span-1">
+                        <FormItem className="min-w-0">
                           <FormLabel className="text-xs">Date</FormLabel>
                           <FormControl>
                             <Input className="h-9" type="date" {...field} />
