@@ -5,6 +5,7 @@ import { useGetLessons, getGetLessonsQueryKey } from "@workspace/api-client-reac
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import { QueryErrorCard } from "@/components/QueryErrorCard"
 import { formatCurrency } from "@/lib/format"
 import { Link, useSearch } from "wouter"
@@ -70,6 +71,7 @@ export default function Lessons() {
   const [resultFilter, setResultFilterState] = useState<string>("all")
   const [qualityFilter, setQualityFilterState] = useState<string>("all")
   const [reasonFilter, setReasonFilterState] = useState<string>("all")
+  const [query, setQuery] = useState("")
 
   // #167: hydrate once from the profile's saved view (server is the source of
   // truth across devices), then never overwrite an in-session choice.
@@ -105,7 +107,13 @@ export default function Lessons() {
 
   const filtered = useMemo(() => {
     if (!data) return []
+    const needle = query.trim().toLowerCase()
     return data.items.filter((i) => {
+      if (needle) {
+        const haystack = [i.title, i.sport ?? "Parlay", i.rationale, i.whatHappened, i.result, i.reasoningQuality, i.missReason, i.missReason ? MISS_REASON_LABELS[i.missReason] : null, i.type]
+          .filter(Boolean).join(" ").toLowerCase()
+        if (!haystack.includes(needle)) return false
+      }
       if (resultFilter !== "all" && i.result !== resultFilter) return false
       if (qualityFilter === "sound" && i.reasoningQuality !== "sound") return false
       if (qualityFilter === "flawed" && i.reasoningQuality !== "flawed") return false
@@ -113,7 +121,7 @@ export default function Lessons() {
       if (reasonFilter !== "all" && i.missReason !== reasonFilter) return false
       return true
     })
-  }, [data, resultFilter, qualityFilter, reasonFilter])
+  }, [data, resultFilter, qualityFilter, reasonFilter, query])
 
   // Only offer miss-reason filters that actually appear in the data.
   const availableReasons = useMemo(() => {
@@ -252,6 +260,13 @@ export default function Lessons() {
 
       {/* Filters */}
       <div className="space-y-2">
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search lessons by pick, sport, or what happened"
+          aria-label="Search lessons"
+          data-testid="input-lessons-search"
+        />
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
           {RESULT_FILTERS.map((f) => (
             <Chip key={f.value} active={resultFilter === f.value} onClick={() => setResultFilter(f.value)} testId={`chip-lessons-result-${f.value}`}>
@@ -283,7 +298,7 @@ export default function Lessons() {
       {filtered.length === 0 ? (
         <Card className="border-dashed border-2 border-muted">
           <CardContent className="py-12 text-center text-sm text-muted-foreground" data-testid="text-lessons-no-match">
-            Nothing matches those filters. Either great news or you haven't graded those plays yet.
+            {query.trim() ? `No lessons match "${query.trim()}". Clear the search or widen the filters.` : "Nothing matches those filters. Either great news or you haven't graded those plays yet."}
           </CardContent>
         </Card>
       ) : (

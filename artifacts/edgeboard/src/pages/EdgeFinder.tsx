@@ -196,7 +196,7 @@ export default function EdgeFinder() {
 
   const filterBar = (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="inline-flex rounded-lg bg-muted/60 p-1" role="tablist" aria-label="Time window">
+      <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-muted/60 p-1" role="tablist" aria-label="Time window">
         {PERIODS.map((p) => (
           <button
             key={p.value}
@@ -204,7 +204,7 @@ export default function EdgeFinder() {
             aria-selected={period === p.value}
             onClick={() => setPeriod(p.value)}
             data-testid={`tab-edge-period-${p.value}`}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
+            className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
               period === p.value
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -216,7 +216,7 @@ export default function EdgeFinder() {
       </div>
       {sportOptions.length > 1 && (
         <Select value={sport ?? "__all__"} onValueChange={(v) => setSport(v === "__all__" ? null : v)}>
-          <SelectTrigger className="h-9 w-[160px]" data-testid="select-edge-sport">
+          <SelectTrigger className="h-9 w-full sm:w-[160px]" data-testid="select-edge-sport">
             <SelectValue placeholder="All sports" />
           </SelectTrigger>
           <SelectContent>

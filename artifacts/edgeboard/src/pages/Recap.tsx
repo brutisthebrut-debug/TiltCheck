@@ -25,7 +25,9 @@ function formatWeekRange(weekStart: string, weekEnd: string): string {
 export default function Recap() {
   const { activeUser } = useUser()
   const latest = useMemo(() => latestRecapWeekStart(), [])
+  const currentWeek = useMemo(() => addDays(latest, 7), [latest])
   const [weekStart, setWeekStart] = useState(latest)
+  const inProgress = weekStart >= currentWeek
 
   // Reading any recap counts as having seen this week's — kills the teaser.
   // Recorded server-side so it holds on every device. Best-effort: if the
@@ -64,7 +66,7 @@ export default function Recap() {
     { userId: activeUser?.id, weekStart },
     {
       query: {
-        enabled: !!activeUser?.id,
+        enabled: !!activeUser?.id && !inProgress,
         queryKey: getGetRecapNarrativeQueryKey({ userId: activeUser?.id, weekStart }),
         staleTime: Infinity,
         retry: false,
@@ -91,7 +93,7 @@ export default function Recap() {
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Weekly Recap</h1>
-          <p className="text-muted-foreground mt-1">How you actually did. No spin.</p>
+          <p className="text-muted-foreground mt-1">How you actually did. No spin.{inProgress ? " This week is in progress, finalizes Monday." : ""}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" aria-label="Previous week" data-testid="button-recap-prev" onClick={() => setWeekStart(addDays(weekStart, -7))}>
@@ -104,7 +106,7 @@ export default function Recap() {
             variant="outline"
             size="icon"
             aria-label="Next week" data-testid="button-recap-next"
-            disabled={weekStart >= latest}
+            disabled={weekStart >= currentWeek}
             onClick={() => setWeekStart(addDays(weekStart, 7))}
           >
             <ChevronRight className="h-4 w-4" />

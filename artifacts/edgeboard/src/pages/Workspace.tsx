@@ -345,7 +345,7 @@ export default function Workspace() {
                         <Snowflake className="h-4 w-4 text-chart-3 drop-shadow-[0_0_6px_hsl(var(--chart-3)/0.8)] shrink-0" />
                       )}
                       {e.badges.length > 0 && (
-                        <span className="flex shrink-0 items-center gap-0.5 text-sm leading-none" data-testid={`badges-user-${e.userId}`}>
+                        <span className="hidden min-[420px]:flex shrink-0 items-center gap-0.5 text-sm leading-none" data-testid={`badges-user-${e.userId}`}>
                           {e.badges.map((b) => (
                             <span key={b.id} title={b.name} aria-label={b.name}>{b.emoji}</span>
                           ))}
@@ -362,7 +362,7 @@ export default function Workspace() {
                         </div>
                         <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Record</div>
                       </div>
-                      <div className="text-right shrink-0 w-20">
+                      <div className="text-right shrink-0 w-16 sm:w-20">
                         <div
                           className={`font-mono text-sm font-bold ${
                             e.profit > 0 ? "text-chart-1 text-glow-success" : e.profit < 0 ? "text-chart-2 text-glow-destructive" : ""
@@ -381,13 +381,13 @@ export default function Workspace() {
                     </>
                   ) : (
                     <>
-                      <div className="hidden sm:block text-right shrink-0 w-20">
+                      <div className="hidden sm:block text-right shrink-0 w-16 sm:w-20">
                         <div className="font-mono text-sm font-bold" data-testid={`text-postmortem-${e.userId}`}>
                           {e.postmortemRate != null ? `${e.postmortemRate.toFixed(0)}%` : "—"}
                         </div>
                         <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Reviewed</div>
                       </div>
-                      <div className="text-right shrink-0 w-20">
+                      <div className="text-right shrink-0 w-16 sm:w-20">
                         <div
                           className={`font-mono text-sm font-bold ${e.calibrationScore != null && e.calibrationScore >= 75 ? "text-chart-1 text-glow-success" : ""}`}
                           data-testid={`text-calibration-${e.userId}`}

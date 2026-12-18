@@ -81,15 +81,15 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
   const parlays = allParlays.filter(hasValidOdds);
 
   const settled = bets.filter((b) => ["won", "lost", "push"].includes(b.status));
-  const wins = settled.filter((b) => b.status === "won").length;
-  const losses = settled.filter((b) => b.status === "lost").length;
-  const pushes = settled.filter((b) => b.status === "push").length;
-  const pending = bets.filter((b) => b.status === "pending").length;
+  const straightWins = settled.filter((b) => b.status === "won").length;
+  const straightLosses = settled.filter((b) => b.status === "lost").length;
+  const straightPushes = settled.filter((b) => b.status === "push").length;
 
-  // Money math (totalWagered/totalProfit/ROI) includes settled parlays
-  // (won/lost/push; void excluded) so the stats page agrees with the bankroll
-  // page's rule. Top-level win/loss/push counts stay straight-bet-only — the
-  // parlay record is broken out separately in parlayRecord.
+  // Headline record, win rate, streaks, pending, and money math all cover
+  // every play (straight plus parlay; void excluded) so the dashboard agrees
+  // with the bankroll. Separate straightBetRecord and parlayRecord stay
+  // available for the Stats breakdown. A sport slice has no parlays, so the
+  // combined headline naturally equals the straight record there.
   const parlaySettled = parlays.filter((p) => ["won", "lost", "push"].includes(p.status));
   const totalWagered =
     settled.reduce((acc, b) => acc + Number(b.stake), 0) +
@@ -104,7 +104,7 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
   const avgConfidence = bets.length > 0 ? bets.reduce((acc, b) => acc + b.confidenceScore, 0) / bets.length : 0;
 
   // Streaks
-  const sortedSettled = [...settled].sort((a, b) => new Date(a.settledAt!).getTime() - new Date(b.settledAt!).getTime());
+  const sortedSettled = [...settled, ...parlaySettled].sort((a, b) => new Date(a.settledAt!).getTime() - new Date(b.settledAt!).getTime());
   let longestWin = 0, longestLoss = 0, curWin = 0, curLoss = 0;
   for (const b of sortedSettled) {
     if (b.status === "won") { curWin++; curLoss = 0; longestWin = Math.max(longestWin, curWin); }
@@ -126,6 +126,11 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
   const parlayWins = parlaySettled.filter((p) => p.status === "won").length;
   const parlayLosses = parlaySettled.filter((p) => p.status === "lost").length;
   const parlayPushes = parlaySettled.filter((p) => p.status === "push").length;
+  const wins = straightWins + parlayWins;
+  const losses = straightLosses + parlayLosses;
+  const pushes = straightPushes + parlayPushes;
+  const pending = bets.filter((b) => b.status === "pending").length
+    + parlays.filter((p) => p.status === "pending").length;
 
   res.json({
     userId,
@@ -149,7 +154,7 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
     bestBetProfit: bestBet ? Math.round(((Number(bestBet.actualPayout ?? 0)) - Number(bestBet.stake)) * 100) / 100 : 0,
     worstBetLoss: worstBet ? Math.round(((Number(worstBet.actualPayout ?? 0)) - Number(worstBet.stake)) * 100) / 100 : 0,
     parlayRecord: { wins: parlayWins, losses: parlayLosses, pushes: parlayPushes },
-    straightBetRecord: { wins, losses, pushes },
+    straightBetRecord: { wins: straightWins, losses: straightLosses, pushes: straightPushes },
   });
 });
 
@@ -1017,6 +1022,8 @@ router.get("/stats/edge-finder", requireProfile, requirePro, async (req, res): P
 
 // GET /stats/recap — one week's story: personal facts + crew highlights.
 // Defaults to the signed-in bettor and the most recently completed week.
+// The current in-progress week is also readable; its narrative stays null
+// until the week completes (see /stats/recap/narrative).
 router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
   const query = GetWeeklyRecapQueryParams.safeParse(req.query);
   if (!query.success) {
@@ -1040,8 +1047,8 @@ router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
       return;
     }
     weekStart = mondayOf(query.data.weekStart);
-    if (weekStart > latest) {
-      res.status(400).json({ error: "That week isn't finished yet — recaps cover completed weeks only" });
+    if (weekStart > mondayOf(today)) {
+      res.status(400).json({ error: "That week has not started yet" });
       return;
     }
   }
@@ -1092,7 +1099,9 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
     }
     weekStart = mondayOf(query.data.weekStart);
     if (weekStart > latest) {
-      res.status(400).json({ error: "That week isn't finished yet — recaps cover completed weeks only" });
+      // In-progress week: facts are visible in /stats/recap, but the tape is
+      // cached forever per week, so never generate or cache it midweek.
+      res.json({ weekStart, narrative: null });
       return;
     }
   }
