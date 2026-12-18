@@ -231,6 +231,46 @@ export default function ParlayDetail() {
     setLegResults(prev => ({ ...prev, [legId]: status }))
   }
 
+  // Derive the only grade the leg results allow, so the overall result can't
+  // contradict the legs (the server rejects contradictions too — this keeps
+  // the impossible buttons from being pressable in the first place).
+  // Effective status per leg: the local pick, or the already-settled status.
+  const effectiveLegStatuses = (parlay?.legs ?? []).map(leg =>
+    legResults[leg.id] ?? (leg.status !== 'pending' ? (leg.status as 'won' | 'lost' | 'push' | 'void') : null)
+  )
+  const anyLegLost = effectiveLegStatuses.includes('lost')
+  const allLegsMarked = effectiveLegStatuses.length > 0 && effectiveLegStatuses.every(s => s !== null)
+  const derivedStatus: SettleStatus | null = !parlay ? null : anyLegLost
+    ? 'lost'
+    : allLegsMarked
+      ? effectiveLegStatuses.includes('won')
+        ? 'won'
+        : effectiveLegStatuses.every(s => s === 'void')
+          ? 'void'
+          : 'push'
+      : null
+  // Step 7: When all legs have been marked and the result is unambiguous,
+  // auto-open the grade modal so the bettor only has to confirm, not hunt for
+  // the right button. The modal can still be cancelled; this just removes one
+  // tap from the happy path.
+  // Reset the auto-open guard whenever legs go back to being incomplete so the
+  // next time the bettor marks all legs the modal will open again.
+  useEffect(() => {
+    if (!allLegsMarked) {
+      autoOpenedRef.current = false
+    }
+  }, [allLegsMarked])
+
+  // Auto-open the grade modal exactly once per "all-legs-marked" transition.
+  // The guard prevents a dismiss→reopen loop: closing the modal sets
+  // pendingStatus to null, but autoOpenedRef stays true so the effect skips.
+  useEffect(() => {
+    if (derivedStatus !== null && allLegsMarked && pendingStatus === null && !autoOpenedRef.current) {
+      autoOpenedRef.current = true
+      setPendingStatus(derivedStatus)
+    }
+  }, [derivedStatus, allLegsMarked, pendingStatus])
+
   if (isError) {
     return (
       <div className="max-w-4xl mx-auto space-y-6">
@@ -277,47 +317,7 @@ export default function ParlayDetail() {
 
   const statusLabel: Record<SettleStatus, string> = { won: 'Won ✓', lost: 'Lost ✗', push: 'Push', void: 'Void' }
 
-  // Derive the only grade the leg results allow, so the overall result can't
-  // contradict the legs (the server rejects contradictions too — this keeps
-  // the impossible buttons from being pressable in the first place).
-  // Effective status per leg: the local pick, or the already-settled status.
-  const effectiveLegStatuses = parlay.legs.map(leg =>
-    legResults[leg.id] ?? (leg.status !== 'pending' ? (leg.status as 'won' | 'lost' | 'push' | 'void') : null)
-  )
-  const anyLegLost = effectiveLegStatuses.includes('lost')
-  const allLegsMarked = effectiveLegStatuses.every(s => s !== null)
-  const derivedStatus: SettleStatus | null = anyLegLost
-    ? 'lost'
-    : allLegsMarked
-      ? effectiveLegStatuses.includes('won')
-        ? 'won'
-        : effectiveLegStatuses.every(s => s === 'void')
-          ? 'void'
-          : 'push'
-      : null
   const gradeDisabled = (status: SettleStatus) => derivedStatus !== null && status !== derivedStatus
-
-  // Step 7: When all legs have been marked and the result is unambiguous,
-  // auto-open the grade modal so the bettor only has to confirm, not hunt for
-  // the right button. The modal can still be cancelled; this just removes one
-  // tap from the happy path.
-  // Reset the auto-open guard whenever legs go back to being incomplete so the
-  // next time the bettor marks all legs the modal will open again.
-  useEffect(() => {
-    if (!allLegsMarked) {
-      autoOpenedRef.current = false
-    }
-  }, [allLegsMarked])
-
-  // Auto-open the grade modal exactly once per "all-legs-marked" transition.
-  // The guard prevents a dismiss→reopen loop: closing the modal sets
-  // pendingStatus to null, but autoOpenedRef stays true so the effect skips.
-  useEffect(() => {
-    if (derivedStatus !== null && allLegsMarked && pendingStatus === null && !autoOpenedRef.current) {
-      autoOpenedRef.current = true
-      setPendingStatus(derivedStatus)
-    }
-  }, [derivedStatus, allLegsMarked, pendingStatus])
 
   // Step 6: For settled parlays with push/void legs, compute the reduced ticket
   // so the UI can show "Reduced to N legs" — same math the server used.
