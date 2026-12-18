@@ -145,7 +145,7 @@ export default function Bankroll() {
           <p className="text-muted-foreground mt-1">Manage your funds and track cash flow.</p>
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           <ExportCsvButton fetchCsv={exportTransactionsCsv} filenameStem="bankroll" testId="button-export-bankroll-csv" />
           {/* Edit starting bankroll */}
           <Dialog open={isEditBankrollOpen} onOpenChange={setIsEditBankrollOpen}>
