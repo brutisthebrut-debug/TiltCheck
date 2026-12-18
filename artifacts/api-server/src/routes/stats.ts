@@ -1022,6 +1022,8 @@ router.get("/stats/edge-finder", requireProfile, requirePro, async (req, res): P
 
 // GET /stats/recap — one week's story: personal facts + crew highlights.
 // Defaults to the signed-in bettor and the most recently completed week.
+// The current in-progress week is also readable; its narrative stays null
+// until the week completes (see /stats/recap/narrative).
 router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
   const query = GetWeeklyRecapQueryParams.safeParse(req.query);
   if (!query.success) {
@@ -1045,8 +1047,8 @@ router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
       return;
     }
     weekStart = mondayOf(query.data.weekStart);
-    if (weekStart > latest) {
-      res.status(400).json({ error: "That week isn't finished yet — recaps cover completed weeks only" });
+    if (weekStart > mondayOf(today)) {
+      res.status(400).json({ error: "That week has not started yet" });
       return;
     }
   }
@@ -1097,7 +1099,9 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
     }
     weekStart = mondayOf(query.data.weekStart);
     if (weekStart > latest) {
-      res.status(400).json({ error: "That week isn't finished yet — recaps cover completed weeks only" });
+      // In-progress week: facts are visible in /stats/recap, but the tape is
+      // cached forever per week, so never generate or cache it midweek.
+      res.json({ weekStart, narrative: null });
       return;
     }
   }
