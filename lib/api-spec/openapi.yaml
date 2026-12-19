@@ -2498,9 +2498,10 @@ components:
           type: integer
           description: American odds (e.g. -110, +150)
         stake:
-          type: number
+          type: ["number", "null"]
+          description: Null when viewing another crew member. Amounts are private by default.
         potentialPayout:
-          type: number
+          type: ["number", "null"]
         actualPayout:
           type: ["number", "null"]
         status:
@@ -2654,12 +2655,13 @@ components:
         name:
           type: string
         stake:
-          type: number
+          type: ["number", "null"]
+          description: Null when viewing another crew member. Amounts are private by default.
         odds:
           type: integer
           description: Combined American odds
         potentialPayout:
-          type: number
+          type: ["number", "null"]
         actualPayout:
           type: ["number", "null"]
         status:
@@ -3454,11 +3456,11 @@ components:
           type: number
           description: Percentage of decided plays won — wins ÷ (wins + losses). Pushes are excluded from the denominator.
         roi:
-          type: number
+          type: ["number", "null"]
         totalProfit:
-          type: number
+          type: ["number", "null"]
         currentBankroll:
-          type: number
+          type: ["number", "null"]
         avgConfidence:
           type: number
         hotSport:
@@ -3504,12 +3506,12 @@ components:
           type: integer
           description: Settled bets + parlays inside the window
         profit:
-          type: number
+          type: ["number", "null"]
           description: Net dollars won/lost on settled plays in the window
         totalWagered:
-          type: number
+          type: ["number", "null"]
         roi:
-          type: number
+          type: ["number", "null"]
         inPlayCount:
           type: integer
           description: Pending bets + parlays right now (not window-filtered, never affects rank)
