@@ -46,26 +46,27 @@ function formatLeg(leg: typeof parlayLegsTable.$inferSelect) {
   };
 }
 
-export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName: string) {
+export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName: string, viewerId?: number | null) {
+  const isOwner = viewerId != null && viewerId === p.userId;
   const legs = await db.select().from(parlayLegsTable).where(eq(parlayLegsTable.parlayId, p.id));
   return {
     id: p.id,
     userId: p.userId,
     userName,
     name: p.name,
-    stake: Number(p.stake),
+    stake: isOwner ? Number(p.stake) : null,
     odds: p.odds,
-    potentialPayout: Number(p.potentialPayout),
-    actualPayout: p.actualPayout != null ? Number(p.actualPayout) : null,
+    potentialPayout: isOwner ? Number(p.potentialPayout) : null,
+    actualPayout: isOwner && p.actualPayout != null ? Number(p.actualPayout) : null,
     status: p.status,
     legs: legs.map(formatLeg),
     confidenceScore: p.confidenceScore,
-    rationale: p.rationale ?? null,
-    postGameReview: p.postGameReview ?? null,
-    sportsbook: p.sportsbook ?? null,
-    promoNote: p.promoNote ?? null,
+    rationale: isOwner ? (p.rationale ?? null) : null,
+    postGameReview: isOwner ? (p.postGameReview ?? null) : null,
+    sportsbook: isOwner ? (p.sportsbook ?? null) : null,
+    promoNote: isOwner ? (p.promoNote ?? null) : null,
     reasoningQuality: p.reasoningQuality ?? null,
-    whatHappened: p.whatHappened ?? null,
+    whatHappened: isOwner ? (p.whatHappened ?? null) : null,
     missReason: p.missReason ?? null,
     createdAt: p.createdAt.toISOString(),
     settledAt: p.settledAt ? p.settledAt.toISOString() : null,
@@ -142,7 +143,7 @@ router.get("/parlays", async (req, res): Promise<void> => {
     .offset(Math.max(0, offset ?? 0));
 
   const results = await Promise.all(
-    rows.map(({ parlay, user }) => formatParlay(parlay, user?.displayName ?? "Unknown"))
+    rows.map(({ parlay, user }) => formatParlay(parlay, user?.displayName ?? "Unknown", req.currentUser?.id))
   );
   res.json(results);
 });
@@ -221,7 +222,7 @@ router.post("/parlays", requireProfile, async (req, res): Promise<void> => {
   });
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, parlay.userId));
-  res.status(201).json(await formatParlay(parlay, user?.displayName ?? "Unknown"));
+  res.status(201).json(await formatParlay(parlay, user?.displayName ?? "Unknown", parlay.userId));
 });
 
 // GET /parlays/:id
@@ -242,7 +243,7 @@ router.get("/parlays/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Parlay not found" });
     return;
   }
-  res.json(await formatParlay(rows[0].parlay, rows[0].user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(rows[0].parlay, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id));
 });
 
 // PATCH /parlays/:id
@@ -295,7 +296,7 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
     return;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(await formatParlay(updated, user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // PATCH /parlays/:id/legs/:legId — correct a pending parlay leg's odds.
@@ -420,7 +421,7 @@ router.patch("/parlays/:id/legs/:legId", requireProfile, async (req, res): Promi
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(await formatParlay(updated, user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // POST /parlays/:id/recompute-odds — for parlays whose stored combined odds
@@ -504,7 +505,7 @@ router.post("/parlays/:id/recompute-odds", requireProfile, async (req, res): Pro
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(await formatParlay(updated, user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // DELETE /parlays/:id
@@ -796,7 +797,7 @@ router.patch("/parlays/:id/settle", requireProfile, async (req, res): Promise<vo
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(await formatParlay(updated, user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // POST /parlays/:id/unsettle — reopen a settled parlay so a wrong result can
@@ -892,7 +893,7 @@ router.post("/parlays/:id/unsettle", requireProfile, async (req, res): Promise<v
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, reopened.userId));
-  res.json(await formatParlay(reopened, user?.displayName ?? "Unknown"));
+  res.json(await formatParlay(reopened, user?.displayName ?? "Unknown", reopened.userId));
 });
 
 export default router;
