@@ -2,7 +2,7 @@ import { useUser } from "@/contexts/UserContext"
 import { listParlays, getListParlaysQueryKey, exportParlaysCsv, type ListParlaysParams } from "@workspace/api-client-react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import { Link } from "wouter"
+import { Link, useLocation } from "wouter"
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from "@/components/ui/table"
@@ -23,6 +23,7 @@ const PAGE_SIZE = 25
 
 export default function Parlays() {
   const { activeUser } = useUser()
+  const [, navigate] = useLocation()
   const [oddsFormat] = useOddsFormat()
   const { filters, update, clear } = useUrlFilters("/parlays")
   const filtersActive = hasActiveFilters(filters)
@@ -204,7 +205,7 @@ export default function Parlays() {
                   parlays.map(parlay => (
                     <TableRow key={parlay.id} className="group cursor-pointer hover:bg-muted/50" onClick={(e) => {
                       if (!(e.target as HTMLElement).closest('button')) {
-                        window.location.href = `/parlays/${parlay.id}`
+                        navigate(`/parlays/${parlay.id}`)
                       }
                     }}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(parlay.createdAt)}</TableCell>
