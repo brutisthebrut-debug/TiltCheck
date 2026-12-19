@@ -26,7 +26,8 @@ function calcPayout(odds: number, stake: number): number {
   return stake * (odds / 100) + stake;
 }
 
-export function formatBet(b: typeof betsTable.$inferSelect, userName: string) {
+export function formatBet(b: typeof betsTable.$inferSelect, userName: string, viewerId?: number | null) {
+  const isOwner = viewerId != null && viewerId === b.userId;
   return {
     id: b.id,
     userId: b.userId,
@@ -36,18 +37,18 @@ export function formatBet(b: typeof betsTable.$inferSelect, userName: string) {
     betType: b.betType,
     pick: b.pick,
     odds: b.odds,
-    stake: Number(b.stake),
-    potentialPayout: Number(b.potentialPayout),
-    actualPayout: b.actualPayout != null ? Number(b.actualPayout) : null,
+    stake: isOwner ? Number(b.stake) : null,
+    potentialPayout: isOwner ? Number(b.potentialPayout) : null,
+    actualPayout: isOwner && b.actualPayout != null ? Number(b.actualPayout) : null,
     status: b.status,
     gameDate: b.gameDate,
     confidenceScore: b.confidenceScore,
-    rationale: b.rationale ?? null,
-    postGameReview: b.postGameReview ?? null,
-    sportsbook: b.sportsbook ?? null,
-    promoNote: b.promoNote ?? null,
+    rationale: isOwner ? (b.rationale ?? null) : null,
+    postGameReview: isOwner ? (b.postGameReview ?? null) : null,
+    sportsbook: isOwner ? (b.sportsbook ?? null) : null,
+    promoNote: isOwner ? (b.promoNote ?? null) : null,
     reasoningQuality: b.reasoningQuality ?? null,
-    whatHappened: b.whatHappened ?? null,
+    whatHappened: isOwner ? (b.whatHappened ?? null) : null,
     missReason: b.missReason ?? null,
     tags: b.tags ?? [],
     createdAt: b.createdAt.toISOString(),
@@ -108,7 +109,7 @@ router.get("/bets", async (req, res): Promise<void> => {
     .limit(clampPageSize(limit, 50))
     .offset(Math.max(0, offset ?? 0));
 
-  res.json(rows.map(({ bet, user }) => formatBet(bet, user?.displayName ?? "Unknown")));
+  res.json(rows.map(({ bet, user }) => formatBet(bet, user?.displayName ?? "Unknown", req.currentUser?.id)));
 });
 
 // POST /bets — always created for the signed-in user
@@ -150,7 +151,7 @@ router.post("/bets", requireProfile, async (req, res): Promise<void> => {
     .returning();
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, bet.userId));
-  res.status(201).json(formatBet(bet, user?.displayName ?? "Unknown"));
+  res.status(201).json(formatBet(bet, user?.displayName ?? "Unknown", bet.userId));
 });
 
 // GET /bets/:id
@@ -171,7 +172,7 @@ router.get("/bets/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Bet not found" });
     return;
   }
-  res.json(formatBet(rows[0].bet, rows[0].user?.displayName ?? "Unknown"));
+  res.json(formatBet(rows[0].bet, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id));
 });
 
 // PATCH /bets/:id
@@ -248,7 +249,7 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     return;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(formatBet(updated, user?.displayName ?? "Unknown"));
+  res.json(formatBet(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // DELETE /bets/:id
@@ -444,7 +445,7 @@ router.patch("/bets/:id/settle", requireProfile, async (req, res): Promise<void>
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
-  res.json(formatBet(updated, user?.displayName ?? "Unknown"));
+  res.json(formatBet(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // POST /bets/:id/unsettle — reopen a settled bet so a wrong result can be
@@ -533,7 +534,7 @@ router.post("/bets/:id/unsettle", requireProfile, async (req, res): Promise<void
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, reopened.userId));
-  res.json(formatBet(reopened, user?.displayName ?? "Unknown"));
+  res.json(formatBet(reopened, user?.displayName ?? "Unknown", reopened.userId));
 });
 
 export default router;
