@@ -7,7 +7,8 @@ export function formatOdds(odds: number): string {
   return odds.toString();
 }
 
-export function formatCurrency(amount: number, hideDecimalsIfZero = true): string {
+export function formatCurrency(amount: number | null | undefined, hideDecimalsIfZero = true): string {
+  if (amount == null || !Number.isFinite(amount)) return 'Hidden';
   const formatter = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
