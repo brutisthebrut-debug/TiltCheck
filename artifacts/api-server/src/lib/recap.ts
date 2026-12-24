@@ -164,7 +164,7 @@ export function computeWeeklyRecap(input: {
     candidates.push({ kind: "miss_reason", label: reason, amount: round2(r.amount), count: r.count });
   }
 
-  const leak = candidates.sort((a, b) => a.amount - b.amount)[0] ?? null;
+  const leak = candidates.sort((a, b) => (a.amount ?? 0) - (b.amount ?? 0))[0] ?? null;
 
   // ── Crew ──
   const byUser = new Map<number, { profit: number; wins: number; losses: number }>();
