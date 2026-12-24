@@ -2,7 +2,7 @@ import { useUser } from "@/contexts/UserContext"
 import { listBets, getListBetsQueryKey, exportBetsCsv, type ListBetsParams } from "@workspace/api-client-react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import { Link } from "wouter"
+import { Link, useLocation } from "wouter"
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from "@/components/ui/table"
@@ -38,6 +38,7 @@ const numOrUndef = (s: string) => {
 
 export default function Bets() {
   const { activeUser } = useUser()
+  const [, navigate] = useLocation()
   const [oddsFormat] = useOddsFormat()
   const { filters, update, clear } = useUrlFilters("/bets")
   const filtersActive = hasActiveFilters(filters)
@@ -269,7 +270,7 @@ export default function Bets() {
                   bets.map(bet => (
                     <TableRow key={bet.id} className="group cursor-pointer hover:bg-muted/50" onClick={(e) => {
                       if (!(e.target as HTMLElement).closest('button')) {
-                        window.location.href = `/bets/${bet.id}`
+                        navigate(`/bets/${bet.id}`)
                       }
                     }}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(bet.gameDate)}</TableCell>

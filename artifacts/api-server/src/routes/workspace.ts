@@ -85,7 +85,7 @@ router.get("/workspace", async (req, res): Promise<void> => {
       username: u.username,
       displayName: u.displayName,
       avatarColor: u.avatarColor,
-      startingBankroll: Number(u.startingBankroll),
+      startingBankroll: req.currentUser?.id === u.id ? Number(u.startingBankroll) : null,
       createdAt: u.createdAt.toISOString(),
     })),
     totalBets: betCount.length,
@@ -159,6 +159,7 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
         ? Object.entries(sportWins).sort(([, a], [, b]) => b - a)[0][0]
         : null;
 
+      const isSelf = req.currentUser?.id === user.id;
       return {
         userId: user.id,
         userName: user.displayName,
@@ -167,9 +168,9 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
         wins,
         losses,
         winRate,
-        roi,
-        totalProfit: Math.round(profit * 100) / 100,
-        currentBankroll,
+        roi: isSelf ? roi : null,
+        totalProfit: isSelf ? Math.round(profit * 100) / 100 : null,
+        currentBankroll: isSelf ? currentBankroll : null,
         avgConfidence,
         hotSport,
         ...computeDecisionQuality(settled),
@@ -318,7 +319,17 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
     return b.wins - a.wins;
   });
 
-  res.json(rows.map((row, i) => ({ rank: i + 1, ...row })));
+  const viewerId = req.currentUser?.id;
+  res.json(rows.map((row, i) => {
+    const isSelf = viewerId === row.userId;
+    return {
+      rank: i + 1,
+      ...row,
+      profit: isSelf ? row.profit : null,
+      totalWagered: isSelf ? row.totalWagered : null,
+      roi: isSelf ? row.roi : null,
+    };
+  }));
 });
 
 export default router;

@@ -91,7 +91,7 @@ function RankBadge({ rank }: { rank: number }) {
 export default function Workspace() {
   const { activeUser } = useUser()
   const [period, setPeriod] = useState<Period>("all")
-  const [rankBy, setRankBy] = useState<RankBy>("richest")
+  const [rankBy, setRankBy] = useState<RankBy>("sharpest")
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
   const { data: board = [], isLoading, isError, refetch, isRefetching } = useGetWorkspaceLeaderboard(
@@ -217,8 +217,8 @@ export default function Workspace() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-border/60 bg-card p-1" role="tablist" aria-label="Rank by">
             {([
-              { value: "richest", label: "Richest" },
               { value: "sharpest", label: "Sharpest" },
+              { value: "richest", label: "Richest" },
             ] as { value: RankBy; label: string }[]).map((r) => (
               <button
                 key={r.value}
@@ -365,13 +365,13 @@ export default function Workspace() {
                       <div className="text-right shrink-0 w-16 sm:w-20">
                         <div
                           className={`font-mono text-sm font-bold ${
-                            e.profit > 0 ? "text-chart-1 text-glow-success" : e.profit < 0 ? "text-chart-2 text-glow-destructive" : ""
+                            e.profit != null && e.profit > 0 ? "text-chart-1 text-glow-success" : e.profit != null && e.profit < 0 ? "text-chart-2 text-glow-destructive" : ""
                           }`}
                         >
-                          {e.profit > 0 ? "+" : ""}{formatCurrency(e.profit, false)}
+                          {e.profit != null && e.profit > 0 ? "+" : ""}{formatCurrency(e.profit, false)}
                         </div>
                         <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                          {e.roi > 0 ? "+" : ""}{e.roi.toFixed(1)}% ROI
+                          {e.roi != null ? `${e.roi > 0 ? "+" : ""}${e.roi.toFixed(1)}% ROI` : "Amounts hidden"}
                         </div>
                       </div>
                       <div className="hidden md:block text-right shrink-0 w-16">
@@ -518,7 +518,7 @@ export default function Workspace() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold">{play.bet.pick}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {play.bet.event} · {formatDate(play.bet.gameDate)} · {formatOdds(play.bet.odds)} · {formatCurrency(Number(play.bet.stake), false)}
+                          {play.bet.event} · {formatDate(play.bet.gameDate)} · {formatOdds(play.bet.odds)}
                         </p>
                       </div>
                       <Badge
@@ -540,7 +540,7 @@ export default function Workspace() {
                           <p className="truncate text-sm font-bold">{play.parlay.name}</p>
                         </div>
                         <p className="truncate text-xs text-muted-foreground">
-                          {play.parlay.legs.length}-leg parlay · {formatOdds(play.parlay.odds)} · {formatCurrency(Number(play.parlay.stake), false)}
+                          {play.parlay.legs.length}-leg parlay · {formatOdds(play.parlay.odds)}
                         </p>
                       </div>
                       <Badge
