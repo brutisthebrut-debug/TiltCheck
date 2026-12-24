@@ -97,7 +97,7 @@ export default function DemoApp() {
               <Route path="/stats" component={Stats} />
               <Route path="/lessons" component={Lessons} />
               <Route path="/edge" component={EdgeFinder} />
-              <Route path="/workspace" component={Workspace} />
+              <Route path="/workspace">{() => <Workspace demo />}</Route>
               <Route path="/bankroll" component={Bankroll} />
               <Route path="/recap" component={Recap} />
               <Route path="/account" component={DemoNudge} />
