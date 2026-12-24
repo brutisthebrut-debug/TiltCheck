@@ -374,6 +374,9 @@ export default function Stats() {
 
   if (!summary) return null
 
+  const bestBetProfit = summary.bestBetProfit
+  const moneyOrHidden = (v: number | null, signed = false) => v == null ? "Hidden" : `${signed && v > 0 ? '+' : ''}${formatCurrency(v, true)}`
+  const roiOrHidden = (v: number | null) => v == null ? "Hidden" : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
   const gradedBets = (summary.straightBetRecord.wins + summary.straightBetRecord.losses + summary.straightBetRecord.pushes)
     + (summary.parlayRecord.wins + summary.parlayRecord.losses + summary.parlayRecord.pushes)
   const INSIGHTS_THRESHOLD = 5
@@ -720,7 +723,7 @@ export default function Stats() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold font-mono text-chart-1 text-glow-success">
-              {summary.bestBetProfit == null ? "Hidden" : `+${formatCurrency(summary.bestBetProfit)}`}
+              {bestBetProfit == null ? "Hidden" : `+${formatCurrency(bestBetProfit)}`}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {isFiltered ? `Highest single payout · ${sliceLabel()}` : "Highest single payout"}
@@ -1080,12 +1083,12 @@ export default function Stats() {
                       <td className="px-4 py-3 text-right font-mono">{sport.wins + sport.losses + sport.pushes}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.wins}-{sport.losses}{sport.pushes > 0 ? `-${sport.pushes}` : ''}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.winRate.toFixed(1)}%</td>
-                      <td className="px-4 py-3 text-right font-mono">{sport.totalWagered == null ? "Hidden" : formatCurrency(sport.totalWagered, true)}</td>
+                      <td className="px-4 py-3 text-right font-mono">{moneyOrHidden(sport.totalWagered)}</td>
                       <td className={`px-4 py-3 text-right font-mono font-bold ${sport.profit != null && sport.profit > 0 ? 'text-chart-1' : sport.profit != null && sport.profit < 0 ? 'text-chart-2' : ''}`}>
-                        {sport.profit == null ? "Hidden" : `${sport.profit > 0 ? '+' : ''}${formatCurrency(sport.profit, true)}`}
+                        {moneyOrHidden(sport.profit, true)}
                       </td>
                       <td className={`px-4 py-3 text-right font-mono ${sport.roi != null && sport.roi > 0 ? 'text-chart-1' : sport.roi != null && sport.roi < 0 ? 'text-chart-2' : ''}`}>
-                        {sport.roi == null ? "Hidden" : `${sport.roi > 0 ? '+' : ''}${sport.roi.toFixed(1)}%`}
+                        {roiOrHidden(sport.roi)}
                       </td>
                     </tr>
                   ))}
