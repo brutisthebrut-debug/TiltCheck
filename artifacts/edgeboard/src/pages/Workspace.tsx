@@ -88,7 +88,7 @@ function RankBadge({ rank }: { rank: number }) {
   )
 }
 
-export default function Workspace() {
+export default function Workspace({ demo = false }: { demo?: boolean } = {}) {
   const { activeUser } = useUser()
   const [period, setPeriod] = useState<Period>("all")
   const [rankBy, setRankBy] = useState<RankBy>("sharpest")
@@ -189,6 +189,11 @@ export default function Workspace() {
               ? <>Who's up, who's down, who should stop betting parlays — <span className="text-foreground font-medium" data-testid="text-active-crew-name">{activeCrew.name}</span> edition.</>
               : "Who's up, who's down, who should stop betting parlays."}
           </p>
+          {demo && (
+            <p className="mt-2 text-xs font-medium text-primary" data-testid="text-demo-fictional-amounts">
+              Demo crew, fictional amounts. Sharpest opens first; in a real crew, other people&apos;s amounts stay hidden.
+            </p>
+          )}
           {activeCrew && crewActionsEnabled && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
@@ -300,7 +305,7 @@ export default function Workspace() {
             </div>
             <CardDescription>
               {rankBy === "richest"
-                ? 'Settled results only — pending plays count as "in play", not rank. Tap a friend for the head-to-head.'
+                ? `${demo ? "Fictional demo amounts. " : ""}Settled results only — pending plays count as "in play", not rank. Tap a friend for the head-to-head.`
                 : "Ranked by calibration — how well their stated confidence matched reality. Anyone can run hot; being right about being right is the hard part."}
             </CardDescription>
           </CardHeader>
@@ -436,6 +441,11 @@ export default function Workspace() {
           {me ? (
             <Card>
               <CardContent className="p-4">
+                {demo && (
+                  <p className="mb-3 text-xs font-medium text-primary" data-testid="text-demo-compare-fictional">
+                    Fictional demo amounts. Real crew amounts stay hidden unless they are yours.
+                  </p>
+                )}
                 <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center mb-4">
                   {[me, them].map((m, i) => (
                     <div key={m.userId} className={`flex items-center gap-2 min-w-0 ${i === 1 ? "flex-row-reverse" : ""}`}>
