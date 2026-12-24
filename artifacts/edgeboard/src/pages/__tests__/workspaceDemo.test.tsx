@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { render, screen, cleanup, fireEvent } from "@testing-library/react"
 
-const board = [
+const board = vi.hoisted(() => [
   {
     userId: 1,
     userName: "Demo Mav",
@@ -52,7 +52,7 @@ const board = [
     favoriteMistake: null,
     badges: [],
   },
-]
+])
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetWorkspaceLeaderboard: () => ({
