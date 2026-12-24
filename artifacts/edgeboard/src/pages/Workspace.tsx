@@ -88,7 +88,7 @@ function RankBadge({ rank }: { rank: number }) {
   )
 }
 
-export default function Workspace({ demo = false }: { demo?: boolean } = {}) {
+export default function Workspace({ demo = false }: { demo?: boolean; params?: Record<string, string> } = {}) {
   const { activeUser } = useUser()
   const [period, setPeriod] = useState<Period>("all")
   const [rankBy, setRankBy] = useState<RankBy>("sharpest")
