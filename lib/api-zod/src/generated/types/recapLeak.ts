@@ -15,7 +15,8 @@ export interface RecapLeak {
   /** The sport name, miss-reason code, or "parlays" */
   label: string;
   /** Net dollars lost to this pattern in the week (negative) */
-  amount: number;
+  /** @nullable */
+  amount: number | null;
   /** Number of losing plays behind it */
   count: number;
 }

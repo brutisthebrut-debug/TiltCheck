@@ -25,7 +25,7 @@ const C = {
 export interface StatsCardData {
   displayName: string
   avatarColor: string
-  roi: number
+  roi: number | null
   winRate: number
   currentStreak: number
   currentStreakType: "win" | "loss" | "none"
@@ -34,7 +34,7 @@ export interface StatsCardData {
   pushes: number
   bestSport: string | null
   bestSportRoi: number | null
-  totalWagered: number
+  totalWagered: number | null
   filterLabel: string   // e.g. "NBA · Last 30 days" or "All time"
 }
 
@@ -45,7 +45,7 @@ function pct(n: number | null | undefined, decimals = 1) {
 
 export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCardData }>(
   function StatsShareCard({ data }, ref) {
-    const roiColor  = data.roi > 0 ? C.green : data.roi < 0 ? C.pink : C.muted
+    const roiColor  = data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : C.muted
     const streakLabel =
       data.currentStreakType === "none" || data.currentStreak === 0
         ? "—"
@@ -182,10 +182,10 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
             {/* ROI */}
             <MetricCard
               label="ROI"
-              value={totalDecided > 0 ? pct(data.roi) : "—"}
+              value={data.roi == null ? "Hidden" : totalDecided > 0 ? pct(data.roi) : "—"}
               valueColor={totalDecided > 0 ? roiColor : C.muted}
               sub={totalDecided > 0 ? `on ${totalDecided} graded` : "no graded bets yet"}
-              glow={data.roi > 0 ? C.green : data.roi < 0 ? C.pink : undefined}
+              glow={data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : undefined}
             />
             {/* Win Rate */}
             <MetricCard
@@ -241,7 +241,7 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
 
 export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: StatsCardData }>(
   function StatsShareCardPortrait({ data }, ref) {
-    const roiColor  = data.roi > 0 ? C.green : data.roi < 0 ? C.pink : C.muted
+    const roiColor  = data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : C.muted
     const streakLabel =
       data.currentStreakType === "none" || data.currentStreak === 0
         ? "—"
@@ -382,10 +382,10 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
               {/* ROI */}
               <PortraitMetricCard
                 label="ROI"
-                value={totalDecided > 0 ? pct(data.roi) : "—"}
+                value={data.roi == null ? "Hidden" : totalDecided > 0 ? pct(data.roi) : "—"}
                 valueColor={totalDecided > 0 ? roiColor : C.muted}
                 sub={totalDecided > 0 ? `on ${totalDecided} graded` : "no graded bets yet"}
-                glow={data.roi > 0 ? C.green : data.roi < 0 ? C.pink : undefined}
+                glow={data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : undefined}
               />
               {/* Win Rate */}
               <PortraitMetricCard

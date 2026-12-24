@@ -5,7 +5,7 @@ import { CreateCrewBody, JoinCrewBody, TransferCrewOwnershipBody, CreateCrewChal
 import { requireProfile } from "../middlewares/auth";
 import { generateInviteCode, resolveActiveCrewId } from "../lib/crews";
 import { logger } from "../lib/logger";
-import { computeChallengeStandings, maybeCloseChallenge } from "../lib/challengeStandings";
+import { computeChallengeStandings, maybeCloseChallenge, CREATABLE_CHALLENGE_METRICS, isLegacyChallengeMetric, redactChallengeStandingsForViewer } from "../lib/challengeStandings";
 import { dayOf } from "../lib/recap";
 
 const router: IRouter = Router();
@@ -533,10 +533,10 @@ router.delete("/crews/:id", requireProfile, async (req, res): Promise<void> => {
 
 // ── Crew challenges ────────────────────────────────────────────────────────
 
-const CHALLENGE_METRICS = ["roi", "win_rate", "calibration", "postmortem_rate"] as const;
+// Creation allowlist only. roi/win_rate rows from before Dec 24, 2026 keep
+// history labels, but no new Best ROI or Hot Streak challenge can start.
+const CHALLENGE_METRICS = CREATABLE_CHALLENGE_METRICS;
 const DEFAULT_LABELS: Record<string, string> = {
-  roi: "Best ROI",
-  win_rate: "Hot Streak",
   calibration: "Sharpest Read",
   postmortem_rate: "Discipline Run",
 };
@@ -564,6 +564,7 @@ function formatChallenge(
   c: typeof crewChallengesTable.$inferSelect,
   winnerName: string | null,
   today: string,
+  viewerId: number,
 ) {
   return {
     id: c.id,
@@ -574,7 +575,9 @@ function formatChallenge(
     endDate: c.endDate,
     createdBy: c.createdBy,
     winnerId: c.winnerId,
-    winnerValue: c.winnerValue,
+    // Legacy roi/win_rate winner value is owner-only; label and winner stay.
+    winnerValue:
+      isLegacyChallengeMetric(c.metric) && c.winnerId !== viewerId ? null : c.winnerValue,
     closedAt: c.closedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
     winnerName,
@@ -712,7 +715,7 @@ router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<v
     return;
   }
 
-  res.status(201).json(formatChallenge(outcome.challenge, null, today));
+  res.status(201).json(formatChallenge(outcome.challenge, null, today, me.id));
 });
 
 // GET /crews/:id/challenges — active challenge first, then up to 8 completed
@@ -765,7 +768,7 @@ router.get("/crews/:id/challenges", requireProfile, async (req, res): Promise<vo
   const active = challenges.filter((c) => c.closedAt == null && c.endDate >= today);
   const result = [...active, ...closed.slice(0, 8)];
 
-  res.json(result.map((c) => formatChallenge(c, c.winnerId ? (winnerNameById.get(c.winnerId) ?? null) : null, today)));
+  res.json(result.map((c) => formatChallenge(c, c.winnerId ? (winnerNameById.get(c.winnerId) ?? null) : null, today, me.id)));
 });
 
 // GET /crews/:id/challenges/active/standings — live standings + auto-close
@@ -799,7 +802,11 @@ router.get("/crews/:id/challenges/active/standings", requireProfile, async (req,
   const [fresh] = await db.select().from(crewChallengesTable).where(eq(crewChallengesTable.id, challenge.id));
   const current = fresh ?? challenge;
 
-  const standings = await computeChallengeStandings(current, memberIds);
+  const standings = redactChallengeStandingsForViewer(
+    await computeChallengeStandings(current, memberIds),
+    current.metric,
+    me.id,
+  );
 
   // Resolve winner name if closed
   let winnerName: string | null = null;
@@ -815,7 +822,7 @@ router.get("/crews/:id/challenges/active/standings", requireProfile, async (req,
   const daysRemaining = current.closedAt != null ? -1 : Math.max(-1, Math.ceil(msLeft / (24 * 60 * 60 * 1000)));
 
   res.json({
-    challenge: formatChallenge(current, winnerName, today),
+    challenge: formatChallenge(current, winnerName, today, me.id),
     standings,
     daysRemaining,
   });

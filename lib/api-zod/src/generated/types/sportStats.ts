@@ -13,8 +13,11 @@ export interface SportStats {
   pushes: number;
   /** Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately. */
   winRate: number;
-  totalWagered: number;
-  profit: number;
-  roi: number;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  profit: number | null;
+  /** @nullable */
+  roi: number | null;
   avgConfidence: number;
 }

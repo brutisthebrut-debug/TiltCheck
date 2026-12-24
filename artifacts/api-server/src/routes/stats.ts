@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq, desc, and, inArray, gte, sql, lte } from "drizzle-orm";
 import { db, betsTable, parlaysTable, usersTable, transactionsTable, recapNarrativesTable, crewChallengesTable, crewMembersTable } from "@workspace/db";
 import { buildPeerBenchmarks, getRoiBand } from "../lib/peerBenchmarks";
-import { metricLabel, formatMetricValue, type ChallengeMetric } from "../lib/challengeStandings";
+import { metricLabel, formatMetricValue, isLegacyChallengeMetric, type ChallengeMetric } from "../lib/challengeStandings";
 import {
   GetStatsSummaryQueryParams,
   GetStatsBySportQueryParams,
@@ -18,7 +18,7 @@ import {
 } from "@workspace/api-zod";
 import { isValidAmericanOdds } from "../lib/odds";
 import { isRealCalendarDate } from "../lib/dates";
-import { computeWeeklyRecap, mondayOf, lastCompletedWeekStart, dayOf } from "../lib/recap";
+import { computeWeeklyRecap, redactWeeklyRecapForViewer, mondayOf, lastCompletedWeekStart, dayOf } from "../lib/recap";
 import { assembleRecapFacts, generateRecapNarrative, NARRATIVE_MODEL } from "../lib/narrative";
 import { logger } from "../lib/logger";
 import { requireProfile } from "../middlewares/auth";
@@ -50,17 +50,20 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
+  let userId = query.data.userId ?? req.currentUser?.id;
   if (userId == null) {
     const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
     if (!u) { res.json(emptySummary(0)); return; }
     userId = u.id;
-  } else if (!(await userInSocialScope(req, userId))) {
+  } else if (query.data.userId != null && !(await userInSocialScope(req, userId))) {
     // Crew scoping: another bettor's numbers are visible only within a
     // shared crew (same policy as recap, badges, and streaks).
     res.status(404).json({ error: "User not found" });
     return;
   }
+  // Money is owner-only. Record, win rate, streaks, and confidence stay
+  // crew-visible; wagered/profit/ROI/best/worst null for anyone else.
+  const isSelf = req.currentUser?.id === userId;
 
   const allBets = await db.select().from(betsTable).where(
     and(
@@ -142,17 +145,17 @@ router.get("/stats/summary", async (req, res): Promise<void> => {
     // Win rate is wins ÷ (wins + losses): a push is money back, not a loss,
     // so it must not drag the rate down. Pushes stay visible in the record.
     winRate: wins + losses > 0 ? Math.round((wins / (wins + losses)) * 1000) / 10 : 0,
-    totalWagered: Math.round(totalWagered * 100) / 100,
-    totalProfit: Math.round(totalProfit * 100) / 100,
-    roi: Math.round(roi * 100) / 100,
+    totalWagered: isSelf ? Math.round(totalWagered * 100) / 100 : null,
+    totalProfit: isSelf ? Math.round(totalProfit * 100) / 100 : null,
+    roi: isSelf ? Math.round(roi * 100) / 100 : null,
     avgOdds: Math.round(avgOdds),
     avgConfidence: Math.round(avgConfidence * 10) / 10,
     longestWinStreak: longestWin,
     longestLossStreak: longestLoss,
     currentStreak: Math.abs(currentStreak),
     currentStreakType,
-    bestBetProfit: bestBet ? Math.round(((Number(bestBet.actualPayout ?? 0)) - Number(bestBet.stake)) * 100) / 100 : 0,
-    worstBetLoss: worstBet ? Math.round(((Number(worstBet.actualPayout ?? 0)) - Number(worstBet.stake)) * 100) / 100 : 0,
+    bestBetProfit: isSelf ? (bestBet ? Math.round(((Number(bestBet.actualPayout ?? 0)) - Number(bestBet.stake)) * 100) / 100 : 0) : null,
+    worstBetLoss: isSelf ? (worstBet ? Math.round(((Number(worstBet.actualPayout ?? 0)) - Number(worstBet.stake)) * 100) / 100 : 0) : null,
     parlayRecord: { wins: parlayWins, losses: parlayLosses, pushes: parlayPushes },
     straightBetRecord: { wins: straightWins, losses: straightLosses, pushes: straightPushes },
   });
@@ -186,17 +189,18 @@ router.get("/stats/by-sport", async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
+  let userId = query.data.userId ?? req.currentUser?.id;
   if (userId == null) {
     const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
     if (!u) { res.json([]); return; }
     userId = u.id;
-  } else if (!(await userInSocialScope(req, userId))) {
+  } else if (query.data.userId != null && !(await userInSocialScope(req, userId))) {
     // Crew scoping: another bettor's numbers are visible only within a
     // shared crew (same policy as recap, badges, and streaks).
     res.status(404).json({ error: "User not found" });
     return;
   }
+  const isSelf = req.currentUser?.id === userId;
 
   const bets = (
     await db.select().from(betsTable).where(
@@ -231,9 +235,9 @@ router.get("/stats/by-sport", async (req, res): Promise<void> => {
       losses: s.losses,
       pushes: s.pushes,
       winRate: decided > 0 ? Math.round((s.wins / decided) * 1000) / 10 : 0,
-      totalWagered: Math.round(s.wagered * 100) / 100,
-      profit: Math.round(profit * 100) / 100,
-      roi: s.wagered > 0 ? Math.round((profit / s.wagered) * 10000) / 100 : 0,
+      totalWagered: isSelf ? Math.round(s.wagered * 100) / 100 : null,
+      profit: isSelf ? Math.round(profit * 100) / 100 : null,
+      roi: isSelf ? (s.wagered > 0 ? Math.round((profit / s.wagered) * 10000) / 100 : 0) : null,
       avgConfidence: s.confidence.length > 0 ? Math.round(s.confidence.reduce((a, b) => a + b, 0) / s.confidence.length * 10) / 10 : 0,
     };
   });
@@ -276,6 +280,7 @@ router.get("/stats/recent-activity", async (req, res): Promise<void> => {
     .orderBy(desc(parlaysTable.createdAt))
     .limit(limit);
 
+  const viewerId = req.currentUser?.id;
   const activities = [
     ...bets.map(({ bet, user }) => ({
       id: bet.id,
@@ -285,8 +290,9 @@ router.get("/stats/recent-activity", async (req, res): Promise<void> => {
       userName: user?.displayName ?? "Unknown",
       description: `${bet.pick} (${bet.event})`,
       status: bet.status as "pending" | "won" | "lost" | "push" | "void",
-      stake: Number(bet.stake),
-      profit: bet.actualPayout != null ? Number(bet.actualPayout) - Number(bet.stake) : null,
+      // Stake/profit are owner-only, demo included: null renders Hidden.
+      stake: bet.userId === viewerId ? Number(bet.stake) : null,
+      profit: bet.userId === viewerId && bet.actualPayout != null ? Number(bet.actualPayout) - Number(bet.stake) : null,
       sport: bet.sport,
       createdAt: bet.createdAt.toISOString(),
     })),
@@ -298,8 +304,8 @@ router.get("/stats/recent-activity", async (req, res): Promise<void> => {
       userName: user?.displayName ?? "Unknown",
       description: `Parlay: ${parlay.name}`,
       status: parlay.status as "pending" | "won" | "lost" | "push" | "void",
-      stake: Number(parlay.stake),
-      profit: parlay.actualPayout != null ? Number(parlay.actualPayout) - Number(parlay.stake) : null,
+      stake: parlay.userId === viewerId ? Number(parlay.stake) : null,
+      profit: parlay.userId === viewerId && parlay.actualPayout != null ? Number(parlay.actualPayout) - Number(parlay.stake) : null,
       sport: "Parlay",
       createdAt: parlay.createdAt.toISOString(),
     })),
@@ -1066,7 +1072,7 @@ router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
   const bets = allBets.filter((b) => scopedIds.has(b.userId));
   const parlays = allParlays.filter((p) => scopedIds.has(p.userId));
 
-  res.json(computeWeeklyRecap({ users, bets, parlays, userId, weekStart }));
+  res.json(redactWeeklyRecapForViewer(computeWeeklyRecap({ users, bets, parlays, userId, weekStart }), req.currentUser!.id));
 });
 
 // GET /stats/recap/narrative — AI-narrated review of one bettor-week.
@@ -1088,6 +1094,7 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
     res.status(404).json({ error: "User not found" });
     return;
   }
+  const viewerIsOwner = userId === req.currentUser!.id;
 
   const today = dayOf(new Date());
   const latest = lastCompletedWeekStart(today);
@@ -1104,6 +1111,15 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
       res.json({ weekStart, narrative: null });
       return;
     }
+  }
+
+  // Another member's narrative is owner-only. Cached text may carry money
+  // amounts, and generating a scrubbed copy would either spend per view or
+  // pollute the owner's cached tape, so fail closed with no narrative.
+  // Facts assembly also nulls money for non-owners as defense in depth.
+  if (!viewerIsOwner) {
+    res.json({ weekStart, narrative: null });
+    return;
   }
 
   // Cache hit: one generation per user per week, ever.
@@ -1144,6 +1160,7 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
     recap,
     myBets: allBets,
     myParlays: allParlays,
+    viewerIsOwner,
   });
   if (!factsResult.hasData) {
     res.json({ weekStart, narrative: null });
@@ -1333,10 +1350,14 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
             label: closedChallenge.label,
             metric: closedChallenge.metric,
             winnerName: winner.displayName,
-            formattedValue: formatMetricValue(
-              closedChallenge.metric as ChallengeMetric,
-              closedChallenge.winnerValue,
-            ),
+            // Legacy roi/win_rate winner values are owner-only, like standings.
+            formattedValue:
+              isLegacyChallengeMetric(closedChallenge.metric) && closedChallenge.winnerId !== userId
+                ? null
+                : formatMetricValue(
+                    closedChallenge.metric as ChallengeMetric,
+                    closedChallenge.winnerValue,
+                  ),
             isNarrator: closedChallenge.winnerId === userId,
           };
         }

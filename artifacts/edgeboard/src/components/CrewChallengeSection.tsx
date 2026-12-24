@@ -26,21 +26,28 @@ import { Label } from "@/components/ui/label"
 import { Trophy, Swords, Crown, X } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 
-type Metric = "roi" | "win_rate" | "calibration" | "postmortem_rate"
+type Metric = "calibration" | "postmortem_rate"
 
+// Creation options only: Best ROI and Hot Streak were removed Dec 24, 2026.
 const METRIC_OPTIONS: { value: Metric; label: string; description: string; defaultTitle: string }[] = [
-  { value: "roi", label: "Best ROI", description: "Who squeezes the most out of their bankroll", defaultTitle: "Best ROI" },
-  { value: "win_rate", label: "Hot Streak", description: "Highest win rate on settled plays", defaultTitle: "Hot Streak" },
   { value: "calibration", label: "Sharpest Read", description: "Best calibration — confidence matched reality", defaultTitle: "Sharpest Read" },
   { value: "postmortem_rate", label: "Discipline Run", description: "Who reviewed the most of their plays", defaultTitle: "Discipline Run" },
 ]
 
+// History labels stay for challenges created before the removal.
+const HISTORY_LABELS: Record<string, string> = {
+  roi: "Best ROI",
+  win_rate: "Hot Streak",
+  calibration: "Sharpest Read",
+  postmortem_rate: "Discipline Run",
+}
+
 function metricLabel(metric: string): string {
-  return METRIC_OPTIONS.find((m) => m.value === metric)?.label ?? metric
+  return HISTORY_LABELS[metric] ?? metric
 }
 
 function formatValue(metric: string, value: number | null | undefined): string {
-  if (value == null) return "—"
+  if (value == null) return metric === "roi" || metric === "win_rate" ? "Hidden" : "—"
   switch (metric) {
     case "roi": return `${value > 0 ? "+" : ""}${value.toFixed(1)}%`
     case "win_rate": return `${value.toFixed(1)}%`
@@ -189,7 +196,7 @@ function CreateChallengeModal({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const [metric, setMetric] = useState<Metric>("roi")
+  const [metric, setMetric] = useState<Metric>("calibration")
   const [label, setLabel] = useState("")
 
   const create = useCreateCrewChallenge({
@@ -200,7 +207,7 @@ function CreateChallengeModal({
         toast({ title: "Challenge started", description: "The crew is on the clock. May the sharpest bettor win." })
         onClose()
         setLabel("")
-        setMetric("roi")
+        setMetric("calibration")
       },
       onError: (err: { response?: { data?: { message?: string } } }) => {
         toast({

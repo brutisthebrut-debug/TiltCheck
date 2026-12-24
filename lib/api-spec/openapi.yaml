@@ -2182,8 +2182,8 @@ components:
       properties:
         metric:
           type: string
-          enum: [roi, win_rate, calibration, postmortem_rate]
-          description: The metric this challenge measures
+          enum: [calibration, postmortem_rate]
+          description: The metric this challenge measures. Best ROI and Hot Streak creation was removed Dec 24, 2026; existing rows keep history labels.
         label:
           type: string
           minLength: 1
@@ -2245,7 +2245,7 @@ components:
           type: string
         value:
           type: ["number", "null"]
-          description: The metric value for this member (null when no settled plays)
+          description: The metric value for this member (null when no settled plays, or when a legacy roi/win_rate value belongs to another member)
         rank:
           type: integer
         settledCount:
@@ -3169,11 +3169,14 @@ components:
           type: number
           description: Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately in the record.
         totalWagered:
-          type: number
+          type: ["number", "null"]
+          description: Null when this summary is not the viewer's own; render Hidden, never $0
         totalProfit:
-          type: number
+          type: ["number", "null"]
+          description: Null when this summary is not the viewer's own
         roi:
-          type: number
+          type: ["number", "null"]
+          description: Null when this summary is not the viewer's own
         avgOdds:
           type: number
         avgConfidence:
@@ -3188,9 +3191,11 @@ components:
           type: string
           enum: [win, loss, none]
         bestBetProfit:
-          type: number
+          type: ["number", "null"]
+          description: Null when this summary is not the viewer's own
         worstBetLoss:
-          type: number
+          type: ["number", "null"]
+          description: Null when this summary is not the viewer's own
         parlayRecord:
           $ref: "#/components/schemas/Record"
         straightBetRecord:
@@ -3223,11 +3228,14 @@ components:
           type: number
           description: Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately.
         totalWagered:
-          type: number
+          type: ["number", "null"]
+          description: Null when these stats are not the viewer's own; render Hidden, never $0
         profit:
-          type: number
+          type: ["number", "null"]
+          description: Null when these stats are not the viewer's own
         roi:
-          type: number
+          type: ["number", "null"]
+          description: Null when these stats are not the viewer's own
         avgConfidence:
           type: number
       required: [sport, wins, losses, pushes, winRate, totalWagered, profit, roi, avgConfidence]
@@ -3252,9 +3260,11 @@ components:
           type: string
           enum: [pending, won, lost, push, void]
         stake:
-          type: number
+          type: ["number", "null"]
+          description: Null when this play belongs to another crew member; render Hidden, never $0
         profit:
           type: ["number", "null"]
+          description: Null when this play belongs to another crew member or is unsettled
         sport:
           type: string
         createdAt:
@@ -3599,8 +3609,8 @@ components:
           type: integer
           description: American odds of the play
         amount:
-          type: number
-          description: Net result in dollars (positive win, negative loss)
+          type: ["number", "null"]
+          description: Net result in dollars (positive win, negative loss); null when the play belongs to another crew member
         reasoningQuality:
           type: ["string", "null"]
           enum: [sound, flawed, null]
@@ -3618,8 +3628,8 @@ components:
           type: string
           description: The sport name, miss-reason code, or "parlays"
         amount:
-          type: number
-          description: Net dollars lost to this pattern in the week (negative)
+          type: ["number", "null"]
+          description: Net dollars lost to this pattern in the week (negative); null when the recap is not the viewer's own
         count:
           type: integer
           description: Number of losing plays behind it
@@ -3672,11 +3682,14 @@ components:
             pushes:
               type: integer
             profit:
-              type: number
+              type: ["number", "null"]
+              description: Null when the recap is not the viewer's own; render Hidden, never $0
             totalWagered:
-              type: number
+              type: ["number", "null"]
+              description: Null when the recap is not the viewer's own
             roi:
-              type: number
+              type: ["number", "null"]
+              description: Null when the recap is not the viewer's own
             bestWin:
               oneOf:
                 - $ref: "#/components/schemas/RecapPlay"
@@ -3703,7 +3716,8 @@ components:
                     userName:
                       type: string
                     profit:
-                      type: number
+                      type: ["number", "null"]
+                      description: Null when the crew winner is not the viewer; render Hidden, never $0
                     wins:
                       type: integer
                     losses:

@@ -277,3 +277,26 @@ describe("Recap crew section", () => {
     expect(beat.textContent).toContain("Sam took the week's worst beat")
   })
 })
+
+describe("Recap crew amounts hidden", () => {
+  it("renders Hidden, never $0, when crew amounts are null", () => {
+    setRecap(
+      makeRecap(
+        {},
+        {
+          winner: { ...crewWinner, profit: null },
+          biggestUpset: { ...crewUpset, amount: null },
+          worstBeat: { ...crewBeat, amount: null },
+        }
+      )
+    )
+    renderRecap()
+
+    expect(screen.getByTestId("card-recap-crew-winner").textContent).toContain("Hidden")
+    expect(screen.getByTestId("card-recap-crew-upset").textContent).toContain("Hidden")
+    expect(screen.getByTestId("card-recap-crew-beat").textContent).toContain("Hidden")
+    expect(screen.getByTestId("card-recap-crew-winner").textContent).not.toContain("$0")
+    expect(screen.getByTestId("card-recap-crew-upset").textContent).not.toContain("$0")
+    expect(screen.getByTestId("card-recap-crew-beat").textContent).not.toContain("$0")
+  })
+})

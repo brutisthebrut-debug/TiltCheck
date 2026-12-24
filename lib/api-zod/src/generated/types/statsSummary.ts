@@ -17,17 +17,22 @@ export interface StatsSummary {
   pending: number;
   /** Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately in the record. */
   winRate: number;
-  totalWagered: number;
-  totalProfit: number;
-  roi: number;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  totalProfit: number | null;
+  /** @nullable */
+  roi: number | null;
   avgOdds: number;
   avgConfidence: number;
   longestWinStreak: number;
   longestLossStreak: number;
   currentStreak: number;
   currentStreakType: StatsSummaryCurrentStreakType;
-  bestBetProfit: number;
-  worstBetLoss: number;
+  /** @nullable */
+  bestBetProfit: number | null;
+  /** @nullable */
+  worstBetLoss: number | null;
   parlayRecord: Record;
   straightBetRecord: Record;
 }

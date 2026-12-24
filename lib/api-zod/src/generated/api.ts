@@ -405,7 +405,7 @@ export const createCrewChallengeBodyLabelMax = 40;
 
 
 export const CreateCrewChallengeBody = zod.object({
-  "metric": zod.enum(['roi', 'win_rate', 'calibration', 'postmortem_rate']).describe('The metric this challenge measures'),
+  "metric": zod.enum(['calibration', 'postmortem_rate']).describe('The metric this challenge measures. Best ROI and Hot Streak creation was removed Dec 24, 2026; existing rows keep history labels.'),
   "label": zod.string().min(1).max(createCrewChallengeBodyLabelMax).describe('Human-readable name shown in banners (e.g. \"Sharp Week\")')
 })
 
@@ -1431,17 +1431,17 @@ export const GetStatsSummaryResponse = zod.object({
   "pushes": zod.number(),
   "pending": zod.number(),
   "winRate": zod.number().describe('Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately in the record.'),
-  "totalWagered": zod.number(),
-  "totalProfit": zod.number(),
-  "roi": zod.number(),
+  "totalWagered": zod.number().nullable().describe('Null when this summary is not the viewer\'s own; render Hidden, never $0'),
+  "totalProfit": zod.number().nullable().describe('Null when this summary is not the viewer\'s own'),
+  "roi": zod.number().nullable().describe('Null when this summary is not the viewer\'s own'),
   "avgOdds": zod.number(),
   "avgConfidence": zod.number(),
   "longestWinStreak": zod.number(),
   "longestLossStreak": zod.number(),
   "currentStreak": zod.number(),
   "currentStreakType": zod.enum(['win', 'loss', 'none']),
-  "bestBetProfit": zod.number(),
-  "worstBetLoss": zod.number(),
+  "bestBetProfit": zod.number().nullable().describe('Null when this summary is not the viewer\'s own'),
+  "worstBetLoss": zod.number().nullable().describe('Null when this summary is not the viewer\'s own'),
   "parlayRecord": zod.object({
   "wins": zod.number(),
   "losses": zod.number(),
@@ -1470,9 +1470,9 @@ export const GetStatsBySportResponseItem = zod.object({
   "losses": zod.number(),
   "pushes": zod.number(),
   "winRate": zod.number().describe('Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately.'),
-  "totalWagered": zod.number(),
-  "profit": zod.number(),
-  "roi": zod.number(),
+  "totalWagered": zod.number().nullable(),
+  "profit": zod.number().nullable(),
+  "roi": zod.number().nullable(),
   "avgConfidence": zod.number()
 })
 export const GetStatsBySportResponse = zod.array(GetStatsBySportResponseItem)
@@ -1495,7 +1495,7 @@ export const GetRecentActivityResponseItem = zod.object({
   "userName": zod.string(),
   "description": zod.string(),
   "status": zod.enum(['pending', 'won', 'lost', 'push', 'void']),
-  "stake": zod.number(),
+  "stake": zod.number().nullable(),
   "profit": zod.number().nullish(),
   "sport": zod.string(),
   "createdAt": zod.string()
@@ -1737,9 +1737,9 @@ export const GetWeeklyRecapResponse = zod.object({
   "wins": zod.number(),
   "losses": zod.number(),
   "pushes": zod.number(),
-  "profit": zod.number(),
-  "totalWagered": zod.number(),
-  "roi": zod.number(),
+  "profit": zod.number().nullable(),
+  "totalWagered": zod.number().nullable(),
+  "roi": zod.number().nullable(),
   "bestWin": zod.union([zod.object({
   "type": zod.enum(['bet', 'parlay']),
   "id": zod.number(),
@@ -1747,7 +1747,7 @@ export const GetWeeklyRecapResponse = zod.object({
   "userName": zod.string(),
   "title": zod.string(),
   "odds": zod.number().describe('American odds of the play'),
-  "amount": zod.number().describe('Net result in dollars (positive win, negative loss)'),
+  "amount": zod.number().nullable().describe('Net result in dollars (positive win, negative loss)'),
   "reasoningQuality": zod.union([zod.literal('sound'),zod.literal('flawed'),zod.literal(null)]).nullish().describe('The bettor\'s own post-mortem grade of the reasoning behind this play, when they recorded one')
 }).describe('One notable play inside the recap week'),zod.null()]),
   "worstBeat": zod.union([zod.object({
@@ -1757,13 +1757,13 @@ export const GetWeeklyRecapResponse = zod.object({
   "userName": zod.string(),
   "title": zod.string(),
   "odds": zod.number().describe('American odds of the play'),
-  "amount": zod.number().describe('Net result in dollars (positive win, negative loss)'),
+  "amount": zod.number().nullable().describe('Net result in dollars (positive win, negative loss)'),
   "reasoningQuality": zod.union([zod.literal('sound'),zod.literal('flawed'),zod.literal(null)]).nullish().describe('The bettor\'s own post-mortem grade of the reasoning behind this play, when they recorded one')
 }).describe('One notable play inside the recap week'),zod.null()]),
   "leak": zod.union([zod.object({
   "kind": zod.enum(['sport', 'miss_reason', 'parlays']),
   "label": zod.string().describe('The sport name, miss-reason code, or \"parlays\"'),
-  "amount": zod.number().describe('Net dollars lost to this pattern in the week (negative)'),
+  "amount": zod.number().nullable().describe('Net dollars lost to this pattern in the week (negative)'),
   "count": zod.number().describe('Number of losing plays behind it')
 }).describe('The week\'s most expensive pattern, plainly stated'),zod.null()])
 }),
@@ -1771,7 +1771,7 @@ export const GetWeeklyRecapResponse = zod.object({
   "winner": zod.union([zod.object({
   "userId": zod.number(),
   "userName": zod.string(),
-  "profit": zod.number(),
+  "profit": zod.number().nullable(),
   "wins": zod.number(),
   "losses": zod.number()
 }),zod.null()]),
@@ -1782,7 +1782,7 @@ export const GetWeeklyRecapResponse = zod.object({
   "userName": zod.string(),
   "title": zod.string(),
   "odds": zod.number().describe('American odds of the play'),
-  "amount": zod.number().describe('Net result in dollars (positive win, negative loss)'),
+  "amount": zod.number().nullable().describe('Net result in dollars (positive win, negative loss)'),
   "reasoningQuality": zod.union([zod.literal('sound'),zod.literal('flawed'),zod.literal(null)]).nullish().describe('The bettor\'s own post-mortem grade of the reasoning behind this play, when they recorded one')
 }).describe('One notable play inside the recap week'),zod.null()]),
   "worstBeat": zod.union([zod.object({
@@ -1792,7 +1792,7 @@ export const GetWeeklyRecapResponse = zod.object({
   "userName": zod.string(),
   "title": zod.string(),
   "odds": zod.number().describe('American odds of the play'),
-  "amount": zod.number().describe('Net result in dollars (positive win, negative loss)'),
+  "amount": zod.number().nullable().describe('Net result in dollars (positive win, negative loss)'),
   "reasoningQuality": zod.union([zod.literal('sound'),zod.literal('flawed'),zod.literal(null)]).nullish().describe('The bettor\'s own post-mortem grade of the reasoning behind this play, when they recorded one')
 }).describe('One notable play inside the recap week'),zod.null()])
 }).describe('Group highlights across every member\'s settled plays in the week')

@@ -374,6 +374,9 @@ export default function Stats() {
 
   if (!summary) return null
 
+  const bestBetProfit = summary.bestBetProfit
+  const moneyOrHidden = (v: number | null, signed = false) => v == null ? "Hidden" : `${signed && v > 0 ? '+' : ''}${formatCurrency(v, true)}`
+  const roiOrHidden = (v: number | null) => v == null ? "Hidden" : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
   const gradedBets = (summary.straightBetRecord.wins + summary.straightBetRecord.losses + summary.straightBetRecord.pushes)
     + (summary.parlayRecord.wins + summary.parlayRecord.losses + summary.parlayRecord.pushes)
   const INSIGHTS_THRESHOLD = 5
@@ -430,13 +433,13 @@ export default function Stats() {
     return aVal - bVal
   })
 
-  const sortedSportData = [...sportStats].sort((a, b) => b.totalWagered - a.totalWagered).slice(0, 7)
+  const sortedSportData = [...sportStats].sort((a, b) => (b.totalWagered ?? -1) - (a.totalWagered ?? -1)).slice(0, 7)
 
   // ── Share card ──────────────────────────────────────────────────────────
   // Best sport = highest ROI among sports with at least 3 decided bets
   const bestSportRow = [...sportStats]
-    .filter((s) => s.wins + s.losses >= 3)
-    .sort((a, b) => b.roi - a.roi)[0] ?? null
+    .filter((s) => s.wins + s.losses >= 3 && s.roi != null)
+    .sort((a, b) => (b.roi ?? -Infinity) - (a.roi ?? -Infinity))[0] ?? null
 
   const cardData = {
     displayName: activeUser?.displayName ?? "Bettor",
@@ -720,7 +723,7 @@ export default function Stats() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold font-mono text-chart-1 text-glow-success">
-              +{formatCurrency(summary.bestBetProfit)}
+              {bestBetProfit == null ? "Hidden" : `+${formatCurrency(bestBetProfit)}`}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {isFiltered ? `Highest single payout · ${sliceLabel()}` : "Highest single payout"}
@@ -770,7 +773,7 @@ export default function Stats() {
                   />
                   <Bar dataKey="profit" radius={[4, 4, 0, 0]}>
                     {sortedSportData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.profit >= 0 ? 'hsl(var(--chart-1))' : 'hsl(var(--chart-2))'} />
+                      <Cell key={`cell-${index}`} fill={(entry.profit ?? 0) >= 0 ? 'hsl(var(--chart-1))' : 'hsl(var(--chart-2))'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -1080,12 +1083,12 @@ export default function Stats() {
                       <td className="px-4 py-3 text-right font-mono">{sport.wins + sport.losses + sport.pushes}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.wins}-{sport.losses}{sport.pushes > 0 ? `-${sport.pushes}` : ''}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.winRate.toFixed(1)}%</td>
-                      <td className="px-4 py-3 text-right font-mono">{formatCurrency(sport.totalWagered, true)}</td>
-                      <td className={`px-4 py-3 text-right font-mono font-bold ${sport.profit > 0 ? 'text-chart-1' : sport.profit < 0 ? 'text-chart-2' : ''}`}>
-                        {sport.profit > 0 ? '+' : ''}{formatCurrency(sport.profit, true)}
+                      <td className="px-4 py-3 text-right font-mono">{moneyOrHidden(sport.totalWagered)}</td>
+                      <td className={`px-4 py-3 text-right font-mono font-bold ${sport.profit != null && sport.profit > 0 ? 'text-chart-1' : sport.profit != null && sport.profit < 0 ? 'text-chart-2' : ''}`}>
+                        {moneyOrHidden(sport.profit, true)}
                       </td>
-                      <td className={`px-4 py-3 text-right font-mono ${sport.roi > 0 ? 'text-chart-1' : sport.roi < 0 ? 'text-chart-2' : ''}`}>
-                        {sport.roi > 0 ? '+' : ''}{sport.roi.toFixed(1)}%
+                      <td className={`px-4 py-3 text-right font-mono ${sport.roi != null && sport.roi > 0 ? 'text-chart-1' : sport.roi != null && sport.roi < 0 ? 'text-chart-2' : ''}`}>
+                        {roiOrHidden(sport.roi)}
                       </td>
                     </tr>
                   ))}

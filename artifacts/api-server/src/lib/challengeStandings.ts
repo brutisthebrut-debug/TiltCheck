@@ -12,6 +12,32 @@ import { computeDecisionQuality } from "../routes/workspace";
 
 export type ChallengeMetric = "roi" | "win_rate" | "calibration" | "postmortem_rate";
 
+/**
+ * Metrics that may be created now. Daniel approved Dec 24, 2026 removing
+ * Best ROI (roi) and Hot Streak (win_rate) creation entirely, not only as
+ * defaults. Existing roi/win_rate rows keep their history labels; their
+ * other-member standings and winner values are nulled for the viewer.
+ */
+export const CREATABLE_CHALLENGE_METRICS = ["calibration", "postmortem_rate"] as const;
+
+export function isLegacyChallengeMetric(metric: string): boolean {
+  return metric === "roi" || metric === "win_rate";
+}
+
+/**
+ * Null other members' values on legacy roi/win_rate standings. Rank and
+ * settled count stay crew-visible; the percent itself is owner-only.
+ * Calibration and postmortem values are process data and stay visible.
+ */
+export function redactChallengeStandingsForViewer(
+  rows: StandingRow[],
+  metric: string,
+  viewerId: number,
+): StandingRow[] {
+  if (!isLegacyChallengeMetric(metric)) return rows;
+  return rows.map((row) => (row.userId === viewerId ? row : { ...row, value: null }));
+}
+
 export interface StandingRow {
   userId: number;
   userName: string;

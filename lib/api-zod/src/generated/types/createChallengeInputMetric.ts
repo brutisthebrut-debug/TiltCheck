@@ -13,8 +13,6 @@ export type CreateChallengeInputMetric = typeof CreateChallengeInputMetric[keyof
 
 
 export const CreateChallengeInputMetric = {
-  roi: 'roi',
-  win_rate: 'win_rate',
   calibration: 'calibration',
   postmortem_rate: 'postmortem_rate',
 } as const;
