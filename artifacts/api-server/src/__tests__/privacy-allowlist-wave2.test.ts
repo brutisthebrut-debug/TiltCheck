@@ -305,8 +305,8 @@ describe("wave2 challenge creation and legacy standings", () => {
     expect(standings.status).toBe(200);
     expect(standings.body.challenge.label).toBe("Best ROI");
     expect(standings.body.challenge.metric).toBe("roi");
-    const mateRow = standings.body.standings.find((s: { userId: number }) => s.userId === mate.id);
-    const ownRow = standings.body.standings.find((s: { userId: number }) => s.userId === viewer.id);
+    const mateRow = standings.body.standings.find((s: { userId: number }) => s.userId === mate.id)!;
+    const ownRow = standings.body.standings.find((s: { userId: number }) => s.userId === viewer.id)!;
     expect(mateRow.value).toBeNull();
     expect(ownRow.value).not.toBeNull();
     expect(keys(mateRow)).toEqual(["avatarColor", "rank", "settledCount", "userId", "userName", "value"]);
@@ -317,7 +317,7 @@ describe("wave2 challenge creation and legacy standings", () => {
       .set({ closedAt: new Date(), winnerId: mate.id, winnerValue: 320 })
       .where(eq(crewChallengesTable.id, legacy.id));
     const history = await request(app).get(`/api/crews/${crew.id}/challenges`);
-    const row = history.body.find((c: { id: number }) => c.id === legacy.id);
+    const row = history.body.find((c: { id: number }) => c.id === legacy.id)!;
     expect(row.label).toBe("Best ROI");
     expect(row.winnerName).toBe("Mate");
     expect(row.winnerValue).toBeNull();
@@ -325,7 +325,7 @@ describe("wave2 challenge creation and legacy standings", () => {
     // The winner themselves still sees their own historical value.
     currentClerkUserId = mateClerk;
     const mateHistory = await request(app).get(`/api/crews/${crew.id}/challenges`);
-    const mateRowHistory = mateHistory.body.find((c: { id: number }) => c.id === legacy.id);
+    const mateRowHistory = mateHistory.body.find((c: { id: number }) => c.id === legacy.id)!;
     expect(mateRowHistory.winnerValue).toBe(320);
   });
 });

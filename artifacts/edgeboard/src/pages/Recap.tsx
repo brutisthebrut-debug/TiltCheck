@@ -77,6 +77,8 @@ export default function Recap() {
   if (!activeUser) return null
 
   const p = recap?.personal
+  const personalProfit = p?.profit
+  const personalRoi = p?.roi
   const quietWeek = p != null && p.loggedCount === 0 && p.settledCount === 0
   const units = p && p.settledCount > 0 && p.totalWagered != null && p.totalWagered > 0 && p.profit != null
     ? p.profit / (p.totalWagered / p.settledCount)
@@ -165,13 +167,13 @@ export default function Recap() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-baseline gap-3 flex-wrap font-mono">
-                <span className={`text-2xl font-bold ${p!.profit != null && p!.profit > 0 ? "text-chart-1 text-glow-success" : p!.profit != null && p!.profit < 0 ? "text-chart-2 text-glow-destructive" : ""}`}>
-                  {p!.profit == null ? "Hidden" : `${p!.profit > 0 ? "+" : ""}${formatCurrency(p!.profit)}`}
+                <span className={`text-2xl font-bold ${personalProfit != null && personalProfit > 0 ? "text-chart-1 text-glow-success" : personalProfit != null && personalProfit < 0 ? "text-chart-2 text-glow-destructive" : ""}`}>
+                  {personalProfit == null ? "Hidden" : `${personalProfit > 0 ? "+" : ""}${formatCurrency(personalProfit)}`}
                 </span>
-                {p!.settledCount > 0 && p!.roi != null && (
+                {p!.settledCount > 0 && personalRoi != null && (
                   <>
                     <span className="text-sm text-foreground/80">{units > 0 ? "+" : ""}{units.toFixed(1)}u</span>
-                    <span className="text-sm text-foreground/80">{p!.roi > 0 ? "+" : ""}{p!.roi.toFixed(1)}% ROI</span>
+                    <span className="text-sm text-foreground/80">{personalRoi > 0 ? "+" : ""}{personalRoi.toFixed(1)}% ROI</span>
                   </>
                 )}
               </div>

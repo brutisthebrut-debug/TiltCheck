@@ -52,6 +52,10 @@ export default function Dashboard() {
     { query: { enabled: !!activeUser?.id, queryKey: getGetStatsSummaryQueryKey({ userId: activeUser?.id }) } }
   );
 
+  const statsProfit = stats?.totalProfit
+  const statsRoi = stats?.roi
+  const statsWagered = stats?.totalWagered
+
   const { data: activity = [], isLoading: isActivityLoading, isError: isActivityError, refetch: refetchActivity, isRefetching: isActivityRefetching } = useGetRecentActivity(
     { limit: 5 },
     { query: { enabled: !!activeUser?.id, queryKey: getGetRecentActivityQueryKey({ limit: 5 }) } }
@@ -599,12 +603,12 @@ export default function Dashboard() {
               {formatCurrency(bankroll?.currentBalance ?? 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              {stats?.totalProfit == null ? (
+              {statsProfit == null ? (
                 <span>Hidden</span>
-              ) : stats.totalProfit >= 0 ? (
-                <span className="text-chart-1 flex items-center text-glow-success"><TrendingUp className="h-3 w-3 mr-1"/>{formatCurrency(stats.totalProfit)} all-time</span>
+              ) : statsProfit >= 0 ? (
+                <span className="text-chart-1 flex items-center text-glow-success"><TrendingUp className="h-3 w-3 mr-1"/>{formatCurrency(statsProfit)} all-time</span>
               ) : (
-                <span className="text-chart-2 flex items-center text-glow-destructive"><TrendingDown className="h-3 w-3 mr-1"/>{formatCurrency(stats.totalProfit)} all-time</span>
+                <span className="text-chart-2 flex items-center text-glow-destructive"><TrendingDown className="h-3 w-3 mr-1"/>{formatCurrency(statsProfit)} all-time</span>
               )}
             </p>
           </CardContent>
@@ -631,11 +635,11 @@ export default function Dashboard() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold font-mono ${stats?.roi != null && stats.roi > 0 ? 'text-chart-1 text-glow-success' : stats?.roi != null && stats.roi < 0 ? 'text-chart-2 text-glow-destructive' : ''}`}>
-              {stats?.roi == null ? "Hidden" : `${stats.roi > 0 ? '+' : ''}${stats.roi.toFixed(1)}%`}
+            <div className={`text-2xl font-bold font-mono ${statsRoi != null && statsRoi > 0 ? 'text-chart-1 text-glow-success' : statsRoi != null && statsRoi < 0 ? 'text-chart-2 text-glow-destructive' : ''}`}>
+              {statsRoi == null ? "Hidden" : `${statsRoi > 0 ? '+' : ''}${statsRoi.toFixed(1)}%`}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              {stats?.totalWagered == null ? "Amounts hidden" : `On ${formatCurrency(stats.totalWagered)} total wagered`}
+              {statsWagered == null ? "Amounts hidden" : `On ${formatCurrency(statsWagered)} total wagered`}
             </p>
           </CardContent>
         </Card>
