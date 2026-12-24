@@ -16,7 +16,8 @@ export interface ActivityItem {
   userName: string;
   description: string;
   status: ActivityItemStatus;
-  stake: number;
+  /** @nullable */
+  stake: number | null;
   /** @nullable */
   profit?: number | null;
   sport: string;

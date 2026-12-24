@@ -16,9 +16,12 @@ export type WeeklyRecapPersonal = {
   wins: number;
   losses: number;
   pushes: number;
-  profit: number;
-  totalWagered: number;
-  roi: number;
+  /** @nullable */
+  profit: number | null;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  roi: number | null;
   bestWin: RecapPlay | null;
   worstBeat: RecapPlay | null;
   leak: RecapLeak | null;

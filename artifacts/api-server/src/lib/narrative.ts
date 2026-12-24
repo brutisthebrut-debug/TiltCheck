@@ -33,14 +33,15 @@ export type RecapFacts = {
   weekStart: string;
   weekEnd: string;
   record: { wins: number; losses: number; pushes: number };
-  profit: number;
-  totalWagered: number;
-  roiPct: number;
+  /** Money facts are null when the viewer is not the bettor. */
+  profit: number | null;
+  totalWagered: number | null;
+  roiPct: number | null;
   playsLogged: number;
   playsSettled: number;
-  bestWin: { title: string; odds: number; amount: number } | null;
-  worstBeat: { title: string; odds: number; amount: number } | null;
-  leak: { kind: string; label: string; amount: number; count: number } | null;
+  bestWin: { title: string; odds: number; amount: number | null } | null;
+  worstBeat: { title: string; odds: number; amount: number | null } | null;
+  leak: { kind: string; label: string; amount: number | null; count: number } | null;
   /** Average stake on plays placed within 24h after a loss vs. all plays. */
   stakeSizing: { avgStake: number; avgStakeAfterLoss: number | null; playsAfterLoss: number } | null;
   /** Win rate on high-confidence (7+) vs low-confidence (<=4) plays. */
@@ -49,8 +50,8 @@ export type RecapFacts = {
     lowConfidence: { count: number; wins: number } | null;
   } | null;
   /** Sports by settled play count, descending. */
-  sportMix: { sport: string; plays: number; profit: number }[];
-  parlays: { settled: number; won: number; profit: number } | null;
+  sportMix: { sport: string; plays: number; profit: number | null }[];
+  parlays: { settled: number; won: number; profit: number | null } | null;
   /**
    * If a crew challenge closed during this week, summarise it so the AI can
    * call out the winner. The model must only reference this if it is non-null.
@@ -59,7 +60,7 @@ export type RecapFacts = {
     label: string;
     metric: string;
     winnerName: string;
-    formattedValue: string;
+    formattedValue: string | null;
     /** True when the narrator IS the winner — lets the AI adjust tone. */
     isNarrator: boolean;
   } | null;
@@ -116,7 +117,14 @@ export function assembleRecapFacts(input: {
   recap: WeeklyRecap;
   myBets: RecapBet[];
   myParlays: RecapParlay[];
+  /**
+   * False when a crew member is reading someone else's tape: every money
+   * fact is nulled before generation so the model never sees another
+   * member's amounts. Defaults to true for the bettor's own narrative.
+   */
+  viewerIsOwner?: boolean;
 }): RecapFactsResult {
+  const viewerIsOwner = input.viewerIsOwner !== false;
   const { displayName, recap } = input;
   const p = recap.personal;
   const from = new Date(`${recap.weekStart}T00:00:00Z`).getTime();
@@ -186,16 +194,16 @@ export function assembleRecapFacts(input: {
     weekStart: recap.weekStart,
     weekEnd: recap.weekEnd,
     record: { wins: p.wins, losses: p.losses, pushes: p.pushes },
-    profit: p.profit,
-    totalWagered: p.totalWagered,
-    roiPct: p.roi,
+    profit: viewerIsOwner ? p.profit : null,
+    totalWagered: viewerIsOwner ? p.totalWagered : null,
+    roiPct: viewerIsOwner ? p.roi : null,
     playsLogged: p.loggedCount,
     playsSettled: p.settledCount,
-    bestWin: p.bestWin ? { title: p.bestWin.title, odds: p.bestWin.odds, amount: p.bestWin.amount } : null,
-    worstBeat: p.worstBeat ? { title: p.worstBeat.title, odds: p.worstBeat.odds, amount: p.worstBeat.amount } : null,
-    leak: p.leak,
+    bestWin: p.bestWin ? { title: p.bestWin.title, odds: p.bestWin.odds, amount: viewerIsOwner ? p.bestWin.amount : null } : null,
+    worstBeat: p.worstBeat ? { title: p.worstBeat.title, odds: p.worstBeat.odds, amount: viewerIsOwner ? p.worstBeat.amount : null } : null,
+    leak: p.leak ? { ...p.leak, amount: viewerIsOwner ? p.leak.amount : null } : null,
     stakeSizing:
-      settled.length > 0
+      viewerIsOwner && settled.length > 0
         ? {
             avgStake,
             avgStakeAfterLoss: afterLoss.length > 0 ? round2(afterLoss.reduce((a, b) => a + b, 0) / afterLoss.length) : null,
@@ -210,14 +218,14 @@ export function assembleRecapFacts(input: {
           }
         : null,
     sportMix: [...sportAgg.entries()]
-      .map(([sport, agg]) => ({ sport, ...agg }))
+      .map(([sport, agg]) => ({ sport, plays: agg.plays, profit: viewerIsOwner ? agg.profit : null }))
       .sort((a, b) => b.plays - a.plays),
     parlays:
       settledParlays.length > 0
         ? {
             settled: settledParlays.length,
             won: settledParlays.filter((s) => s.won).length,
-            profit: round2(settledParlays.reduce((a, s) => a + s.profit, 0)),
+            profit: viewerIsOwner ? round2(settledParlays.reduce((a, s) => a + s.profit, 0)) : null,
           }
         : null,
     // Populated by the narrative route when a crew challenge closed this week.
@@ -240,13 +248,14 @@ const SYSTEM_PROMPT = `You are EdgeBoard's weekly tape reviewer. EdgeBoard is a 
 Voice (non-negotiable): blunt like a trainer reviewing game tape, delivered like a close friend busting your balls. Big-sibling energy — good-natured tough love. Never mean, never preachy, never corporate, no pep-talk clichés. Dry humor is welcome. Address the bettor as "you".
 
 Hard rules:
+- Money facts may be null when amounts are hidden for this viewer. If a money fact is null, do not mention amounts, stakes, profit, or ROI at all, and never treat null as zero.
 - You may ONLY reference the numbers and facts in the provided JSON. Never invent, estimate, or extrapolate a number that is not literally there. If a fact is null or missing, do not mention it.
 - Reflection only: talk about how they decided — stake sizing, confidence vs. results, concentration, the leak. NEVER suggest what to bet, which sports/teams/markets to play or avoid as a tip, and never predict outcomes.
 - No moralizing about gambling. They track because they want the mirror, not a lecture.
 - 2–3 short paragraphs, then a final single-sentence paragraph starting with "Watch next week:" naming ONE concrete behavior to observe (a habit to watch, not a bet to place).
 - Plain text only. No headings, no bullet points, no emoji, no markdown.
 - Keep it under 200 words.
-- If the facts JSON includes a "closedChallenge" field (non-null), append one sentence after the "Watch next week:" line naming the winner, the challenge label, and their formatted value. Example: "This week's Best ROI challenge: Jake +14.3%." If closedChallenge.isNarrator is true the bettor IS the winner — adjust tone accordingly.
+- If the facts JSON includes a "closedChallenge" field (non-null), append one sentence after the "Watch next week:" line naming the winner, the challenge label, and their formatted value. Example: "This week's Sharpest Read challenge: Jake 82.4." If formattedValue is null, name the winner and label only, with no value. If closedChallenge.isNarrator is true the bettor IS the winner — adjust tone accordingly.
 - If closedChallenge is null or absent, do not mention a challenge at all.
 
 Richer context rules (only when the corresponding fact is non-null):

@@ -20,7 +20,8 @@ export interface RecapPlay {
   /** American odds of the play */
   odds: number;
   /** Net result in dollars (positive win, negative loss) */
-  amount: number;
+  /** @nullable */
+  amount: number | null;
   /**
      * The bettor's own post-mortem grade of the reasoning behind this play, when they recorded one
      * @nullable

@@ -34,14 +34,16 @@ export type RecapPlay = {
   userName: string;
   title: string;
   odds: number;
-  amount: number;
+  /** Null when this play belongs to someone other than the viewer. */
+  amount: number | null;
   reasoningQuality: "sound" | "flawed" | null;
 };
 
 export type RecapLeak = {
   kind: "sport" | "miss_reason" | "parlays";
   label: string;
-  amount: number;
+  /** Null when the recap belongs to someone other than the viewer. */
+  amount: number | null;
   count: number;
 };
 
@@ -55,15 +57,16 @@ export type WeeklyRecap = {
     wins: number;
     losses: number;
     pushes: number;
-    profit: number;
-    totalWagered: number;
-    roi: number;
+    /** Money fields are null when the recap is not the viewer's own. */
+    profit: number | null;
+    totalWagered: number | null;
+    roi: number | null;
     bestWin: RecapPlay | null;
     worstBeat: RecapPlay | null;
     leak: RecapLeak | null;
   };
   crew: {
-    winner: { userId: number; userName: string; profit: number; wins: number; losses: number } | null;
+    winner: { userId: number; userName: string; profit: number | null; wins: number; losses: number } | null;
     biggestUpset: RecapPlay | null;
     worstBeat: RecapPlay | null;
   };
@@ -212,6 +215,43 @@ export function computeWeeklyRecap(input: {
         : null,
       biggestUpset: upset ? toRecapPlay(upset.row, upset.type) : null,
       worstBeat: crewWorst && net(crewWorst.row) < 0 ? toRecapPlay(crewWorst.row, crewWorst.type) : null,
+    },
+  };
+}
+
+/**
+ * Owner-aware money redaction for a computed recap, fail closed.
+ * Crew-visible by default: identity, record, result, grade/process, counts.
+ * Money (profit, wagered, ROI, play amounts, leak amount, crew winner
+ * profit) is owner-only: every amount belonging to someone other than the
+ * viewer becomes null. Null renders as Hidden in the UI, never $0.
+ * Winner ranking is unchanged here; re-ranking is a separate decision.
+ */
+export function redactWeeklyRecapForViewer(recap: WeeklyRecap, viewerId: number): WeeklyRecap {
+  const redactPlay = (play: RecapPlay | null): RecapPlay | null =>
+    play == null || play.userId === viewerId ? play : { ...play, amount: null };
+  const isOwnRecap = recap.personal.userId === viewerId;
+  return {
+    ...recap,
+    personal: {
+      ...recap.personal,
+      profit: isOwnRecap ? recap.personal.profit : null,
+      totalWagered: isOwnRecap ? recap.personal.totalWagered : null,
+      roi: isOwnRecap ? recap.personal.roi : null,
+      bestWin: redactPlay(recap.personal.bestWin),
+      worstBeat: redactPlay(recap.personal.worstBeat),
+      leak:
+        recap.personal.leak == null || isOwnRecap
+          ? recap.personal.leak
+          : { ...recap.personal.leak, amount: null },
+    },
+    crew: {
+      winner:
+        recap.crew.winner == null || recap.crew.winner.userId === viewerId
+          ? recap.crew.winner
+          : { ...recap.crew.winner, profit: null },
+      biggestUpset: redactPlay(recap.crew.biggestUpset),
+      worstBeat: redactPlay(recap.crew.worstBeat),
     },
   };
 }

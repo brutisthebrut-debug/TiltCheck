@@ -599,10 +599,12 @@ export default function Dashboard() {
               {formatCurrency(bankroll?.currentBalance ?? 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              {stats && stats.totalProfit >= 0 ? (
+              {stats?.totalProfit == null ? (
+                <span>Hidden</span>
+              ) : stats.totalProfit >= 0 ? (
                 <span className="text-chart-1 flex items-center text-glow-success"><TrendingUp className="h-3 w-3 mr-1"/>{formatCurrency(stats.totalProfit)} all-time</span>
               ) : (
-                <span className="text-chart-2 flex items-center text-glow-destructive"><TrendingDown className="h-3 w-3 mr-1"/>{formatCurrency(stats?.totalProfit ?? 0)} all-time</span>
+                <span className="text-chart-2 flex items-center text-glow-destructive"><TrendingDown className="h-3 w-3 mr-1"/>{formatCurrency(stats.totalProfit)} all-time</span>
               )}
             </p>
           </CardContent>
@@ -629,11 +631,11 @@ export default function Dashboard() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold font-mono ${stats && stats.roi > 0 ? 'text-chart-1 text-glow-success' : stats && stats.roi < 0 ? 'text-chart-2 text-glow-destructive' : ''}`}>
-              {stats?.roi != null && stats.roi > 0 ? '+' : ''}{(stats?.roi ?? 0).toFixed(1)}%
+            <div className={`text-2xl font-bold font-mono ${stats?.roi != null && stats.roi > 0 ? 'text-chart-1 text-glow-success' : stats?.roi != null && stats.roi < 0 ? 'text-chart-2 text-glow-destructive' : ''}`}>
+              {stats?.roi == null ? "Hidden" : `${stats.roi > 0 ? '+' : ''}${stats.roi.toFixed(1)}%`}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              On {formatCurrency(stats?.totalWagered ?? 0)} total wagered
+              {stats?.totalWagered == null ? "Amounts hidden" : `On ${formatCurrency(stats.totalWagered)} total wagered`}
             </p>
           </CardContent>
         </Card>
@@ -685,7 +687,7 @@ export default function Dashboard() {
                       </div>
                       <p className="text-sm">{item.description}</p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
-                        <span>{formatCurrency(item.stake, false)}</span>
+                        <span>{item.stake == null ? "Hidden" : formatCurrency(item.stake, false)}</span>
                         {item.profit !== null && item.profit !== undefined && (
                           <span className={item.profit > 0 ? "text-chart-1 font-bold" : item.profit < 0 ? "text-chart-2 font-bold" : ""}>
                             {item.profit > 0 ? '+' : ''}{formatCurrency(item.profit, false)}

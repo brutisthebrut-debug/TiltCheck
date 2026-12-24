@@ -78,12 +78,13 @@ export default function Recap() {
 
   const p = recap?.personal
   const quietWeek = p != null && p.loggedCount === 0 && p.settledCount === 0
-  const units = p && p.settledCount > 0 && p.totalWagered > 0
+  const units = p && p.settledCount > 0 && p.totalWagered != null && p.totalWagered > 0 && p.profit != null
     ? p.profit / (p.totalWagered / p.settledCount)
     : 0
 
   const recordLine = !p ? "" :
     p.settledCount === 0 ? "Nothing graded this week. The record book stays clean." :
+    p.profit == null ? "Amounts hidden. The record still tells the story." :
     p.profit > 0 ? "A winning week. Enjoy it — variance is taking notes." :
     p.profit < 0 ? "The books thank you for your continued service." :
     "Perfectly break-even. Riveting stuff."
@@ -164,10 +165,10 @@ export default function Recap() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-baseline gap-3 flex-wrap font-mono">
-                <span className={`text-2xl font-bold ${p!.profit > 0 ? "text-chart-1 text-glow-success" : p!.profit < 0 ? "text-chart-2 text-glow-destructive" : ""}`}>
-                  {p!.profit > 0 ? "+" : ""}{formatCurrency(p!.profit)}
+                <span className={`text-2xl font-bold ${p!.profit != null && p!.profit > 0 ? "text-chart-1 text-glow-success" : p!.profit != null && p!.profit < 0 ? "text-chart-2 text-glow-destructive" : ""}`}>
+                  {p!.profit == null ? "Hidden" : `${p!.profit > 0 ? "+" : ""}${formatCurrency(p!.profit)}`}
                 </span>
-                {p!.settledCount > 0 && (
+                {p!.settledCount > 0 && p!.roi != null && (
                   <>
                     <span className="text-sm text-foreground/80">{units > 0 ? "+" : ""}{units.toFixed(1)}u</span>
                     <span className="text-sm text-foreground/80">{p!.roi > 0 ? "+" : ""}{p!.roi.toFixed(1)}% ROI</span>
@@ -276,7 +277,7 @@ export default function Recap() {
                 <CardTitle className="text-lg">{p!.bestWin.title}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-2xl font-bold text-chart-1 text-glow-success">+{formatCurrency(p!.bestWin.amount)}</p>
+                <p className="font-mono text-2xl font-bold text-chart-1 text-glow-success">{p!.bestWin.amount == null ? "Hidden" : `+${formatCurrency(p!.bestWin.amount)}`}</p>
                 <p className="text-xs text-foreground/80 mt-2">
                   {p!.bestWin.reasoningQuality === 'flawed'
                     ? <>At {formatOdds(p!.bestWin.odds)}. You graded your own reasoning flawed on this one — that's called luck, and luck doesn't do encores.</>
@@ -297,7 +298,7 @@ export default function Recap() {
                 <CardTitle className="text-lg">{p!.worstBeat.title}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-2xl font-bold text-chart-2 text-glow-destructive">{formatCurrency(p!.worstBeat.amount)}</p>
+                <p className="font-mono text-2xl font-bold text-chart-2 text-glow-destructive">{p!.worstBeat.amount == null ? "Hidden" : formatCurrency(p!.worstBeat.amount)}</p>
                 <p className="text-xs text-foreground/80 mt-2">
                   {p!.worstBeat.reasoningQuality === 'sound'
                     ? <>At {formatOdds(p!.worstBeat.odds)}. You called your reasoning sound, and it was. Bad beat, not a bad call — keep making this bet.</>
@@ -322,7 +323,7 @@ export default function Recap() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-2xl font-bold text-[#ff9900] text-glow-warning">{formatCurrency(p!.leak.amount)}</p>
+                <p className="font-mono text-2xl font-bold text-[#ff9900] text-glow-warning">{p!.leak.amount == null ? "Hidden" : formatCurrency(p!.leak.amount)}</p>
                 <p className="text-xs text-foreground/80 mt-2">
                   {p!.leak.count} losing {p!.leak.count === 1 ? "play" : "plays"} this week. Plainly stated so you can't unsee it.
                 </p>
@@ -357,10 +358,10 @@ export default function Recap() {
                       </div>
                       <div className="text-xs text-foreground/80 font-mono mt-1">
                         {recap.crew.winner.wins}-{recap.crew.winner.losses} ·{" "}
-                        <span className={recap.crew.winner.profit >= 0 ? "text-chart-1 font-bold" : "text-chart-2 font-bold"}>
-                          {recap.crew.winner.profit > 0 ? "+" : ""}{formatCurrency(recap.crew.winner.profit)}
+                        <span className={recap.crew.winner.profit != null && recap.crew.winner.profit >= 0 ? "text-chart-1 font-bold" : recap.crew.winner.profit != null ? "text-chart-2 font-bold" : "font-bold"}>
+                          {recap.crew.winner.profit == null ? "Hidden" : `${recap.crew.winner.profit > 0 ? "+" : ""}${formatCurrency(recap.crew.winner.profit)}`}
                         </span>
-                        {recap.crew.winner.profit < 0 ? " — winning the week by losing the least" : ""}
+                        {recap.crew.winner.profit != null && recap.crew.winner.profit < 0 ? " — winning the week by losing the least" : ""}
                       </div>
                     </div>
                   </CardContent>
@@ -377,7 +378,7 @@ export default function Recap() {
                         {recap.crew.biggestUpset.userName} hit {formatOdds(recap.crew.biggestUpset.odds)}
                       </div>
                       <div className="text-xs text-foreground/80 mt-1 truncate">
-                        {recap.crew.biggestUpset.title} · <span className="font-mono font-bold text-[#ff9900]">+{formatCurrency(recap.crew.biggestUpset.amount)}</span>
+                        {recap.crew.biggestUpset.title} · <span className="font-mono font-bold text-[#ff9900]">{recap.crew.biggestUpset.amount == null ? "Hidden" : `+${formatCurrency(recap.crew.biggestUpset.amount)}`}</span>
                       </div>
                     </div>
                   </CardContent>
@@ -394,7 +395,7 @@ export default function Recap() {
                         {recap.crew.worstBeat.userName} took the week's worst beat
                       </div>
                       <div className="text-xs text-foreground/80 mt-1 truncate">
-                        {recap.crew.worstBeat.title} · <span className="font-mono font-bold text-chart-2">{formatCurrency(recap.crew.worstBeat.amount)}</span>
+                        {recap.crew.worstBeat.title} · <span className="font-mono font-bold text-chart-2">{recap.crew.worstBeat.amount == null ? "Hidden" : formatCurrency(recap.crew.worstBeat.amount)}</span>
                       </div>
                     </div>
                   </CardContent>

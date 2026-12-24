@@ -190,8 +190,6 @@ export type CreateChallengeInputMetric = typeof CreateChallengeInputMetric[keyof
 
 
 export const CreateChallengeInputMetric = {
-  roi: 'roi',
-  win_rate: 'win_rate',
   calibration: 'calibration',
   postmortem_rate: 'postmortem_rate',
 } as const;
@@ -1196,17 +1194,22 @@ export interface StatsSummary {
   pending: number;
   /** Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately in the record. */
   winRate: number;
-  totalWagered: number;
-  totalProfit: number;
-  roi: number;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  totalProfit: number | null;
+  /** @nullable */
+  roi: number | null;
   avgOdds: number;
   avgConfidence: number;
   longestWinStreak: number;
   longestLossStreak: number;
   currentStreak: number;
   currentStreakType: StatsSummaryCurrentStreakType;
-  bestBetProfit: number;
-  worstBetLoss: number;
+  /** @nullable */
+  bestBetProfit: number | null;
+  /** @nullable */
+  worstBetLoss: number | null;
   parlayRecord: Record;
   straightBetRecord: Record;
 }
@@ -1218,9 +1221,12 @@ export interface SportStats {
   pushes: number;
   /** Percentage of decided bets won — wins ÷ (wins + losses). Pushes are excluded from the denominator and reported separately. */
   winRate: number;
-  totalWagered: number;
-  profit: number;
-  roi: number;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  profit: number | null;
+  /** @nullable */
+  roi: number | null;
   avgConfidence: number;
 }
 
@@ -1251,7 +1257,8 @@ export interface ActivityItem {
   userName: string;
   description: string;
   status: ActivityItemStatus;
-  stake: number;
+  /** @nullable */
+  stake: number | null;
   /** @nullable */
   profit?: number | null;
   sport: string;
@@ -1568,8 +1575,9 @@ export interface RecapPlay {
   title: string;
   /** American odds of the play */
   odds: number;
-  /** Net result in dollars (positive win, negative loss) */
-  amount: number;
+  /** Net result in dollars (positive win, negative loss); null for another member
+     * @nullable */
+  amount: number | null;
   /**
      * The bettor's own post-mortem grade of the reasoning behind this play, when they recorded one
      * @nullable
@@ -1593,8 +1601,9 @@ export interface RecapLeak {
   kind: RecapLeakKind;
   /** The sport name, miss-reason code, or "parlays" */
   label: string;
-  /** Net dollars lost to this pattern in the week (negative) */
-  amount: number;
+  /** Net dollars lost to this pattern in the week (negative); null for another member
+     * @nullable */
+  amount: number | null;
   /** Number of losing plays behind it */
   count: number;
 }
@@ -1622,9 +1631,12 @@ export type WeeklyRecapPersonal = {
   wins: number;
   losses: number;
   pushes: number;
-  profit: number;
-  totalWagered: number;
-  roi: number;
+  /** @nullable */
+  profit: number | null;
+  /** @nullable */
+  totalWagered: number | null;
+  /** @nullable */
+  roi: number | null;
   bestWin: RecapPlay | null;
   worstBeat: RecapPlay | null;
   leak: RecapLeak | null;
@@ -1633,7 +1645,8 @@ export type WeeklyRecapPersonal = {
 export type WeeklyRecapCrewWinner = {
   userId: number;
   userName: string;
-  profit: number;
+  /** @nullable */
+  profit: number | null;
   wins: number;
   losses: number;
 } | null;

@@ -9,7 +9,8 @@
 export type WeeklyRecapCrewWinner = {
   userId: number;
   userName: string;
-  profit: number;
+  /** @nullable */
+  profit: number | null;
   wins: number;
   losses: number;
 } | null;
