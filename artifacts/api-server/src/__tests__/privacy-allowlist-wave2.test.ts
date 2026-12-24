@@ -45,7 +45,7 @@ import {
   recapNarrativesTable,
 } from "@workspace/db";
 import { computeWeeklyRecap, redactWeeklyRecapForViewer, mondayOf, dayOf, addDays } from "../lib/recap";
-import { assembleRecapFacts } from "../lib/narrative";
+import { assembleRecapFacts, scrubEnrichedNarrativeFacts, type RecapFacts } from "../lib/narrative";
 import { redactChallengeStandingsForViewer } from "../lib/challengeStandings";
 
 const createdUserIds: number[] = [];
@@ -391,5 +391,108 @@ describe("wave2 pure redaction helpers", () => {
     expect(redactChallengeStandingsForViewer(rows, "win_rate", 1)[1].value).toBeNull();
     expect(redactChallengeStandingsForViewer(rows, "calibration", 1)[1].value).toBe(99);
     expect(redactChallengeStandingsForViewer(rows, "roi", 2)[1].value).toBe(99);
+  });
+});
+
+describe("insights owner-only and narrative scrub hardening", () => {
+  it("insights: Pro crew mate and stranger 403, own notes stay", async () => {
+    const { row: viewer, clerkUserId } = await createUser("InsightsViewer");
+    const { row: mate } = await createUser("InsightsMate");
+    const { row: stranger } = await createUser("InsightsStranger");
+    await putInOneCrew([viewer.id, mate.id]);
+    await putInOneCrew([stranger.id]);
+    // Viewer is Pro, so the gate under test is ownership, not billing.
+    await db
+      .update(usersTable)
+      .set({ proUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) })
+      .where(eq(usersTable.id, viewer.id));
+    await seedSettledBet(mate.id, {
+      status: "lost", actualPayout: "0", missReason: "emotional",
+      reasoningQuality: "flawed", whatHappened: "MATE_SECRET_POSTMORTEM chased the loss",
+    });
+    await seedSettledBet(viewer.id, {
+      status: "lost", actualPayout: "0", missReason: "emotional",
+      reasoningQuality: "flawed", whatHappened: "OWN_POSTMORTEM sized up after a loss",
+    });
+    currentClerkUserId = clerkUserId;
+
+    const mateInsights = await request(app).get(`/api/stats/insights?userId=${mate.id}`);
+    expect(mateInsights.status).toBe(403);
+    expect(JSON.stringify(mateInsights.body)).not.toContain("MATE_SECRET_POSTMORTEM");
+    const strangerInsights = await request(app).get(`/api/stats/insights?userId=${stranger.id}`);
+    expect(strangerInsights.status).toBe(403);
+    expect(JSON.stringify(strangerInsights.body)).not.toContain("MATE_SECRET_POSTMORTEM");
+
+    const ownInsights = await request(app).get(`/api/stats/insights?userId=${viewer.id}`);
+    expect(ownInsights.status).toBe(200);
+    expect(JSON.stringify(ownInsights.body)).toContain("OWN_POSTMORTEM");
+    const noParamInsights = await request(app).get("/api/stats/insights");
+    expect(noParamInsights.status).toBe(200);
+    expect(JSON.stringify(noParamInsights.body)).not.toContain("MATE_SECRET_POSTMORTEM");
+  });
+
+  it("assembleRecapFacts defaults fail closed when viewerIsOwner omitted", () => {
+    const users = [
+      { id: 1, displayName: "Ari" },
+      { id: 2, displayName: "Bo" },
+    ];
+    const bet = {
+      id: 1, userId: 2, status: "won", odds: 320, stake: "100", actualPayout: "420",
+      missReason: null, createdAt: new Date("2026-07-07T12:00:00Z"),
+      settledAt: new Date("2026-07-08T02:00:00Z"),
+      pick: "Dog ML", event: "Dog @ Fav", sport: "NFL",
+    };
+    const recap = computeWeeklyRecap({
+      users, bets: [bet] as never, parlays: [], userId: 2, weekStart: "2026-07-06",
+    });
+    const result = assembleRecapFacts({
+      displayName: "Bo", recap, myBets: [bet] as never, myParlays: [],
+    });
+    expect(result.hasData).toBe(true);
+    if (!result.hasData) return;
+    expect(result.facts.profit).toBeNull();
+    expect(result.facts.totalWagered).toBeNull();
+    expect(result.facts.roiPct).toBeNull();
+    expect(result.facts.stakeSizing).toBeNull();
+  });
+
+  it("scrubEnrichedNarrativeFacts nulls enriched fields for non-owner, owner unchanged", () => {
+    const enriched = (): RecapFacts =>
+      ({
+        leakContext: {
+          worstSport: { sport: "NBA", netLoss: -321.5, bets: 9 },
+          topMissReason: { reason: "emotional", count: 4, recentCount: 2 },
+          overconfidence: { winRate: 30, sample: 10 },
+        },
+        edgeFinderSummary: {
+          top: [{ sport: "NFL", roi: 12.5, bets: 20, netProfit: 250 }],
+          bottom: [{ sport: "NBA", roi: -40, bets: 15, netProfit: -321.5 }],
+        },
+        roiPercentileBand: "bottom_10",
+        closedChallenge: {
+          label: "Sharpest Read", metric: "calibration", winnerName: "Bo",
+          formattedValue: "82.4", isNarrator: false,
+        },
+      }) as RecapFacts;
+
+    const scrubbed = scrubEnrichedNarrativeFacts(enriched(), false);
+    expect(scrubbed.leakContext?.worstSport?.netLoss).toBeNull();
+    expect(scrubbed.leakContext?.worstSport?.sport).toBe("NBA");
+    expect(scrubbed.leakContext?.topMissReason).toBeNull();
+    expect(scrubbed.edgeFinderSummary?.top[0].roi).toBeNull();
+    expect(scrubbed.edgeFinderSummary?.top[0].netProfit).toBeNull();
+    expect(scrubbed.edgeFinderSummary?.bottom[0].roi).toBeNull();
+    expect(scrubbed.edgeFinderSummary?.bottom[0].netProfit).toBeNull();
+    expect(scrubbed.roiPercentileBand).toBeNull();
+    expect(scrubbed.closedChallenge?.formattedValue).toBeNull();
+    expect(scrubbed.closedChallenge?.winnerName).toBe("Bo");
+
+    const own = scrubEnrichedNarrativeFacts(enriched(), true);
+    expect(own.leakContext?.worstSport?.netLoss).toBe(-321.5);
+    expect(own.leakContext?.topMissReason?.reason).toBe("emotional");
+    expect(own.edgeFinderSummary?.top[0].roi).toBe(12.5);
+    expect(own.edgeFinderSummary?.bottom[0].netProfit).toBe(-321.5);
+    expect(own.roiPercentileBand).toBe("bottom_10");
+    expect(own.closedChallenge?.formattedValue).toBe("82.4");
   });
 });
