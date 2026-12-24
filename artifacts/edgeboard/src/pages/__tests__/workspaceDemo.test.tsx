@@ -56,7 +56,7 @@ const board = vi.hoisted(() => [
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetWorkspaceLeaderboard: () => ({
-    data: board,
+    data: board as never,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
