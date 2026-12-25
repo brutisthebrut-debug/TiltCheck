@@ -2,7 +2,8 @@
  * Data-integrity guards added for the friends handover:
  *   - bankroll transactions: zero / wrong-direction amounts are rejected
  *   - settlement: negative actualPayoutOverride can't record impossible wins
- *   - settled bets/parlays: financial fields (odds/stake) are frozen
+ *   - settled bets/parlays: financial fields (odds/stake) and the
+ *     pre-commitment record (rationale/confidenceScore) are frozen
  *   - stats summary: money math includes settled parlays (matches bankroll ROI)
  *   - beta email allowlist: only invited emails can claim/create a profile
  */
@@ -193,41 +194,80 @@ describe("negative payout override rejection", () => {
   });
 });
 
-describe("settled bets/parlays freeze financial fields", () => {
-  it("rejects odds/stake edits on a settled bet with 409, keeps notes editable", async () => {
+describe("settled bets/parlays freeze financial and pre-commitment fields", () => {
+  it("rejects odds/stake/rationale/confidence edits on a settled bet with 409, keeps tags editable", async () => {
     const user = await createLinkedUser();
-    const bet = await createBet(user);
+    const bet = await createBet(user, { rationale: "locked-in why" });
     await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
 
     const oddsEdit = await request(app).patch(`/api/bets/${bet.id}`).send({ odds: 150 });
     expect(oddsEdit.status).toBe(409);
     const stakeEdit = await request(app).patch(`/api/bets/${bet.id}`).send({ stake: 99 });
     expect(stakeEdit.status).toBe(409);
-
-    const noteEdit = await request(app)
+    const rationaleEdit = await request(app)
       .patch(`/api/bets/${bet.id}`)
-      .send({ rationale: "post-mortem note", tags: ["lesson"] });
-    expect(noteEdit.status).toBe(200);
-    expect(noteEdit.body.rationale).toBe("post-mortem note");
-    // The recorded numbers must be untouched
-    expect(noteEdit.body.stake).toBe(25);
-    expect(noteEdit.body.odds).toBe(-110);
+      .send({ rationale: "post-mortem rewrite" });
+    expect(rationaleEdit.status).toBe(409);
+    const confidenceEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ confidenceScore: 9 });
+    expect(confidenceEdit.status).toBe(409);
+
+    const tagEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ tags: ["lesson"] });
+    expect(tagEdit.status).toBe(200);
+    expect(tagEdit.body.tags).toEqual(["lesson"]);
+    // The recorded numbers and pre-commitment record must be untouched
+    expect(tagEdit.body.stake).toBe(25);
+    expect(tagEdit.body.odds).toBe(-110);
+    expect(tagEdit.body.rationale).toBe("locked-in why");
+    expect(tagEdit.body.confidenceScore).toBe(5);
   });
 
-  it("rejects stake edits on a settled parlay with 409, keeps name/rationale editable", async () => {
+  it("rejects stake/rationale/confidence edits on a settled parlay with 409, keeps name editable", async () => {
     const user = await createLinkedUser();
-    const parlay = await createParlay(user);
+    const parlay = await createParlay(user, { rationale: "locked-in why" });
     await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "won" });
 
     const stakeEdit = await request(app).patch(`/api/parlays/${parlay.id}`).send({ stake: 500 });
     expect(stakeEdit.status).toBe(409);
+    const rationaleEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ rationale: "post-mortem rewrite" });
+    expect(rationaleEdit.status).toBe(409);
+    const confidenceEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ confidenceScore: 9 });
+    expect(confidenceEdit.status).toBe(409);
 
     const nameEdit = await request(app)
       .patch(`/api/parlays/${parlay.id}`)
-      .send({ name: "Renamed after settle", rationale: "still fine" });
+      .send({ name: "Renamed after settle" });
     expect(nameEdit.status).toBe(200);
     expect(nameEdit.body.name).toBe("Renamed after settle");
     expect(nameEdit.body.stake).toBe(20);
+    expect(nameEdit.body.rationale).toBe("locked-in why");
+    expect(nameEdit.body.confidenceScore).toBe(5);
+  });
+
+  it("still allows rationale/confidence edits while a bet and parlay are pending", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user);
+    const betEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ rationale: "sharpened why", confidenceScore: 7 });
+    expect(betEdit.status).toBe(200);
+    expect(betEdit.body.rationale).toBe("sharpened why");
+    expect(betEdit.body.confidenceScore).toBe(7);
+
+    const parlay = await createParlay(user);
+    const parlayEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ rationale: "sharpened why", confidenceScore: 7 });
+    expect(parlayEdit.status).toBe(200);
+    expect(parlayEdit.body.rationale).toBe("sharpened why");
+    expect(parlayEdit.body.confidenceScore).toBe(7);
   });
 
   it("still allows odds/stake edits while a bet is pending", async () => {
