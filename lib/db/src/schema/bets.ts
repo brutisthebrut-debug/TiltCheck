@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, numeric, date, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, numeric, date, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -29,8 +29,22 @@ export const betsTable = pgTable("bets", {
   tags: text("tags").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Ever-settled lock: set on first settlement and never cleared by unsettle,
+  // so rationale/confidence stay frozen even while a result is reopened.
+  firstSettledAt: timestamp("first_settled_at", { withTimezone: true }),
+  // Append-only correction history. Notes are added through the corrections
+  // endpoint only; there is no update or delete path for an existing note.
+  correctionNotes: jsonb("correction_notes")
+    .$type<Array<{ note: string; createdAt: string }>>()
+    .notNull()
+    .default([]),
 });
 
-export const insertBetSchema = createInsertSchema(betsTable).omit({ id: true, createdAt: true });
+export const insertBetSchema = createInsertSchema(betsTable).omit({
+  id: true,
+  createdAt: true,
+  firstSettledAt: true,
+  correctionNotes: true,
+});
 export type InsertBet = z.infer<typeof insertBetSchema>;
 export type Bet = typeof betsTable.$inferSelect;

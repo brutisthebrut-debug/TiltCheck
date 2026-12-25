@@ -814,7 +814,9 @@ paths:
         impact (the ledger is append-only — recorded rows are never
         rewritten). The bet can then be settled again with the correct
         result. Post-game review fields are kept and will be overwritten by
-        the next settle.
+        the next settle. Rationale and confidence stay permanently locked
+        from first settlement; unsettling does not unlock them. Corrections
+        are append-only notes via POST /bets/{id}/corrections.
       parameters:
         - name: id
           in: path
@@ -832,6 +834,45 @@ paths:
           description: Bet not found
         "409":
           description: Bet is not settled — nothing to reopen
+
+  /bets/{id}/corrections:
+    post:
+      operationId: addBetCorrection
+      tags: [bets]
+      summary: Append a correction note to an ever-settled bet
+      description: >
+        Owner-only. The rationale and confidence score lock permanently at
+        first settlement, including after unsettle. This endpoint appends a
+        timestamped correction note to the visible history without rewriting
+        the original record. Notes cannot be edited or deleted through the
+        API and are visible only to the owner.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectionNoteInput"
+      responses:
+        "201":
+          description: Bet with appended correction history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bet"
+        "400":
+          description: Invalid correction note
+        "403":
+          description: Not the bet owner
+        "404":
+          description: Bet not found
+        "409":
+          description: Bet has never been settled
 
   # ── Parlays ───────────────────────────────────────────────────────────────
   /parlays:
@@ -1075,7 +1116,10 @@ paths:
         the settlement's net impact (the ledger is append-only — recorded
         rows are never rewritten). The parlay can then be settled again with
         the correct result. Post-game review fields are kept and will be
-        overwritten by the next settle.
+        overwritten by the next settle. Rationale and confidence stay
+        permanently locked from first settlement; unsettling does not unlock
+        them. Corrections are append-only notes via
+        POST /parlays/{id}/corrections.
       parameters:
         - name: id
           in: path
@@ -1093,6 +1137,45 @@ paths:
           description: Parlay not found
         "409":
           description: Parlay is not settled — nothing to reopen
+
+  /parlays/{id}/corrections:
+    post:
+      operationId: addParlayCorrection
+      tags: [parlays]
+      summary: Append a correction note to an ever-settled parlay
+      description: >
+        Owner-only. The rationale and confidence score lock permanently at
+        first settlement, including after unsettle. This endpoint appends a
+        timestamped correction note to the visible history without rewriting
+        the original record. Notes cannot be edited or deleted through the
+        API and are visible only to the owner.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectionNoteInput"
+      responses:
+        "201":
+          description: Parlay with appended correction history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Parlay"
+        "400":
+          description: Invalid correction note
+        "403":
+          description: Not the parlay owner
+        "404":
+          description: Parlay not found
+        "409":
+          description: Parlay has never been settled
 
   /settlement/needs-settling:
     get:
@@ -2526,6 +2609,14 @@ components:
           type: string
         settledAt:
           type: ["string", "null"]
+        firstSettledAt:
+          type: ["string", "null"]
+          description: First settlement time, visible only to the owner. Once set, rationale and confidenceScore are permanently locked, including after unsettle.
+        correctionNotes:
+          type: array
+          description: Append-only correction history, visible only to the owner. Empty for other viewers.
+          items:
+            $ref: "#/components/schemas/CorrectionNote"
         sportsbook:
           type: ["string", "null"]
         promoNote:
@@ -2536,7 +2627,25 @@ components:
           type: ["string", "null"]
         missReason:
           type: ["string", "null"]
-      required: [id, userId, sport, event, betType, pick, odds, stake, potentialPayout, status, gameDate, confidenceScore, createdAt]
+      required: [id, userId, sport, event, betType, pick, odds, stake, potentialPayout, status, gameDate, confidenceScore, createdAt, firstSettledAt, correctionNotes]
+
+    CorrectionNote:
+      type: object
+      properties:
+        note:
+          type: string
+        createdAt:
+          type: string
+      required: [note, createdAt]
+
+    CorrectionNoteInput:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required: [note]
 
     BetInput:
       type: object
@@ -2682,6 +2791,14 @@ components:
           type: string
         settledAt:
           type: ["string", "null"]
+        firstSettledAt:
+          type: ["string", "null"]
+          description: First settlement time, visible only to the owner. Once set, rationale and confidenceScore are permanently locked, including after unsettle.
+        correctionNotes:
+          type: array
+          description: Append-only correction history, visible only to the owner. Empty for other viewers.
+          items:
+            $ref: "#/components/schemas/CorrectionNote"
         sportsbook:
           type: ["string", "null"]
         promoNote:
@@ -2692,7 +2809,7 @@ components:
           type: ["string", "null"]
         missReason:
           type: ["string", "null"]
-      required: [id, userId, name, stake, odds, potentialPayout, status, legs, confidenceScore, createdAt]
+      required: [id, userId, name, stake, odds, potentialPayout, status, legs, confidenceScore, createdAt, firstSettledAt, correctionNotes]
 
     ParlayLeg:
       type: object

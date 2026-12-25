@@ -26,6 +26,26 @@ function calcPayout(odds: number, stake: number): number {
   return stake * (odds / 100) + stake;
 }
 
+// Legacy rows settled and reopened before firstSettledAt existed look
+// pending with no lock timestamp. Settlement always wrote a ledger row, so
+// the ledger is the recoverable proof that a play was ever settled.
+async function earliestSettlementLedgerAt(userId: number, betId: number): Promise<Date | null> {
+  const rows = await db
+    .select({ createdAt: transactionsTable.createdAt })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.userId, userId),
+        eq(transactionsTable.referenceType, "bet"),
+        eq(transactionsTable.referenceId, betId),
+        inArray(transactionsTable.type, ["bet_win", "bet_loss", "bet_push", "bet_void"]),
+      ),
+    )
+    .orderBy(transactionsTable.createdAt, transactionsTable.id)
+    .limit(1);
+  return rows[0]?.createdAt ?? null;
+}
+
 export function formatBet(b: typeof betsTable.$inferSelect, userName: string, viewerId?: number | null) {
   const isOwner = viewerId != null && viewerId === b.userId;
   return {
@@ -53,6 +73,10 @@ export function formatBet(b: typeof betsTable.$inferSelect, userName: string, vi
     tags: b.tags ?? [],
     createdAt: b.createdAt.toISOString(),
     settledAt: b.settledAt ? b.settledAt.toISOString() : null,
+    firstSettledAt: isOwner ? ((b.firstSettledAt ?? b.settledAt)?.toISOString() ?? null) : null,
+    // Correction notes can quote the private rationale, so they follow the
+    // same owner-only visibility as rationale and post-game review.
+    correctionNotes: isOwner ? (b.correctionNotes ?? []) : [],
   };
 }
 
@@ -232,18 +256,28 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     });
     return;
   }
-  // The pre-commitment record is frozen once a bet is settled too: rationale
-  // and confidenceScore are the "why" locked in before the result, so
-  // rewriting them after settlement would erase the decision being graded.
-  // Post-settlement review fields are set at settle time, not here; tags
-  // stay editable.
-  if (
-    (d.rationale !== undefined || d.confidenceScore !== undefined) &&
-    (existing.status !== "pending" || existing.settledAt != null)
-  ) {
+  // The pre-commitment record is frozen once a bet has ever been settled:
+  // rationale and confidenceScore are the "why" locked in before the result,
+  // so rewriting them after settlement would erase the decision being graded.
+  // Unsettling reopens only the result; firstSettledAt is never cleared, so
+  // it cannot be used to unlock the why. Corrections go in append-only
+  // correction notes instead. Tags stay editable.
+  let everSettled =
+    existing.status !== "pending" || existing.settledAt != null || existing.firstSettledAt != null;
+  if (!everSettled && (d.rationale !== undefined || d.confidenceScore !== undefined)) {
+    const ledgerAt = await earliestSettlementLedgerAt(existing.userId, existing.id);
+    if (ledgerAt) {
+      everSettled = true;
+      await db
+        .update(betsTable)
+        .set({ firstSettledAt: ledgerAt })
+        .where(and(eq(betsTable.id, existing.id), isNull(betsTable.firstSettledAt)));
+    }
+  }
+  if ((d.rationale !== undefined || d.confidenceScore !== undefined) && everSettled) {
     res.status(409).json({
       error:
-        "This bet is already settled: its rationale and confidence score are locked in as the pre-game record and can't be rewritten after the result.",
+        "This bet has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
     });
     return;
   }
@@ -253,17 +287,101 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     updateValues.potentialPayout = String(calcPayout(newOdds, Number(newStake)).toFixed(2));
   }
 
+  // Re-check the ever-settled lock in the UPDATE itself so a settle landing
+  // between the read above and this write cannot let a rationale/confidence
+  // edit slip through.
+  const lockGuard =
+    d.rationale !== undefined || d.confidenceScore !== undefined
+      ? and(
+          eq(betsTable.status, "pending"),
+          isNull(betsTable.settledAt),
+          isNull(betsTable.firstSettledAt),
+        )
+      : undefined;
   const [updated] = await db
     .update(betsTable)
     .set(updateValues)
-    .where(eq(betsTable.id, params.data.id))
+    .where(and(eq(betsTable.id, params.data.id), lockGuard))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: "Bet not found" });
+    if (d.rationale !== undefined || d.confidenceScore !== undefined) {
+      res.status(409).json({
+        error:
+          "This bet has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+      });
+    } else {
+      res.status(404).json({ error: "Bet not found" });
+    }
     return;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
   res.json(formatBet(updated, user?.displayName ?? "Unknown", updated.userId));
+});
+
+// POST /bets/:id/corrections — append a correction note to an ever-settled
+// bet. Owner-only. This is the only correction path for the locked
+// rationale/confidence record: notes are appended with a timestamp and are
+// never edited or deleted through the API.
+router.post("/bets/:id/corrections", requireProfile, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid bet id" });
+    return;
+  }
+  const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+  if (note.length === 0 || note.length > 1000) {
+    res.status(400).json({ error: "Correction note must be between 1 and 1000 characters" });
+    return;
+  }
+  const [existing] = await db.select().from(betsTable).where(eq(betsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Bet not found" });
+    return;
+  }
+  if (existing.userId !== req.currentUser!.id) {
+    res.status(403).json({ error: "You can only add correction notes to your own bets" });
+    return;
+  }
+  if ((existing.correctionNotes ?? []).length >= 100) {
+    res.status(409).json({ error: "Correction history is full for this bet" });
+    return;
+  }
+  if (existing.firstSettledAt == null && existing.settledAt == null && existing.status === "pending") {
+    const ledgerAt = await earliestSettlementLedgerAt(existing.userId, existing.id);
+    if (ledgerAt) {
+      await db
+        .update(betsTable)
+        .set({ firstSettledAt: ledgerAt })
+        .where(and(eq(betsTable.id, existing.id), isNull(betsTable.firstSettledAt)));
+    }
+  }
+  const [updated] = await db
+    .update(betsTable)
+    .set({
+      correctionNotes: sql`coalesce(${betsTable.correctionNotes}, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('note', ${note}::text, 'createdAt', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))`,
+    })
+    .where(
+      and(
+        eq(betsTable.id, id),
+        eq(betsTable.userId, req.currentUser!.id),
+        or(
+          isNotNull(betsTable.firstSettledAt),
+          isNotNull(betsTable.settledAt),
+          sql`${betsTable.status} <> 'pending'`,
+        ),
+        sql`jsonb_array_length(coalesce(${betsTable.correctionNotes}, '[]'::jsonb)) < 100`,
+      ),
+    )
+    .returning();
+  if (!updated) {
+    res.status(409).json({
+      error: "Correction notes are for bets that have been settled at least once; edit the rationale directly while the bet is still pending.",
+    });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
+  res.status(201).json(formatBet(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // DELETE /bets/:id
@@ -389,6 +507,11 @@ router.patch("/bets/:id/settle", requireProfile, async (req, res): Promise<void>
   // mid-settle crash can't leave the bet settled without the balance moving.
   // The write re-checks pending status so two concurrent settles can never
   // both land (a double ledger entry would corrupt the bankroll).
+  const settledNow = new Date();
+  const firstSettledAt =
+    existing.firstSettledAt ??
+    (await earliestSettlementLedgerAt(existing.userId, existing.id)) ??
+    settledNow;
   let updated: typeof betsTable.$inferSelect;
   try {
     updated = await db.transaction(async (tx) => {
@@ -402,7 +525,8 @@ router.patch("/bets/:id/settle", requireProfile, async (req, res): Promise<void>
         reasoningQuality: reasoningQuality ?? null,
         whatHappened: whatHappened ?? null,
         missReason: missReason ?? null,
-        settledAt: new Date(),
+        settledAt: settledNow,
+        firstSettledAt, 
       })
       .where(and(eq(betsTable.id, params.data.id), eq(betsTable.status, "pending"), isNull(betsTable.settledAt)))
       .returning();
@@ -492,7 +616,15 @@ router.post("/bets/:id/unsettle", requireProfile, async (req, res): Promise<void
       // racing settle) can never double-append the reversal.
       const [updatedBet] = await tx
         .update(betsTable)
-        .set({ status: "pending", actualPayout: null, settledAt: null })
+        .set({
+          status: "pending",
+          actualPayout: null,
+          settledAt: null,
+          // Preserve the ever-settled lock. Legacy rows settled before
+          // firstSettledAt existed backfill from their settledAt here, the
+          // last moment before it is cleared.
+          firstSettledAt: sql`coalesce(${betsTable.firstSettledAt}, ${betsTable.settledAt}, clock_timestamp())`,
+        })
         .where(and(eq(betsTable.id, params.data.id), isNotNull(betsTable.settledAt)))
         .returning();
       if (!updatedBet) {

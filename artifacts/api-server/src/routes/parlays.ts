@@ -46,6 +46,26 @@ function formatLeg(leg: typeof parlayLegsTable.$inferSelect) {
   };
 }
 
+// Legacy rows settled and reopened before firstSettledAt existed look
+// pending with no lock timestamp. Settlement always wrote a ledger row, so
+// the ledger is the recoverable proof that a play was ever settled.
+async function earliestSettlementLedgerAt(userId: number, parlayId: number): Promise<Date | null> {
+  const rows = await db
+    .select({ createdAt: transactionsTable.createdAt })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.userId, userId),
+        eq(transactionsTable.referenceType, "parlay"),
+        eq(transactionsTable.referenceId, parlayId),
+        inArray(transactionsTable.type, ["bet_win", "bet_loss", "bet_push", "bet_void"]),
+      ),
+    )
+    .orderBy(transactionsTable.createdAt, transactionsTable.id)
+    .limit(1);
+  return rows[0]?.createdAt ?? null;
+}
+
 export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName: string, viewerId?: number | null) {
   const isOwner = viewerId != null && viewerId === p.userId;
   const legs = await db.select().from(parlayLegsTable).where(eq(parlayLegsTable.parlayId, p.id));
@@ -70,6 +90,10 @@ export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName
     missReason: p.missReason ?? null,
     createdAt: p.createdAt.toISOString(),
     settledAt: p.settledAt ? p.settledAt.toISOString() : null,
+    firstSettledAt: isOwner ? ((p.firstSettledAt ?? p.settledAt)?.toISOString() ?? null) : null,
+    // Correction notes can quote the private rationale, so they follow the
+    // same owner-only visibility as rationale and post-game review.
+    correctionNotes: isOwner ? (p.correctionNotes ?? []) : [],
   };
 }
 
@@ -280,18 +304,28 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
     });
     return;
   }
-  // The pre-commitment record is frozen once a parlay is settled too:
+  // The pre-commitment record is frozen once a parlay has ever been settled:
   // rationale and confidenceScore are the "why" locked in before the result,
   // so rewriting them after settlement would erase the decision being
-  // graded. Post-settlement review fields are set at settle time, not here;
-  // the name stays editable.
-  if (
-    (d.rationale !== undefined || d.confidenceScore !== undefined) &&
-    (owned.status !== "pending" || owned.settledAt != null)
-  ) {
+  // graded. Unsettling reopens only the result; firstSettledAt is never
+  // cleared, so it cannot be used to unlock the why. Corrections go in
+  // append-only correction notes instead. The name stays editable.
+  let everSettled =
+    owned.status !== "pending" || owned.settledAt != null || owned.firstSettledAt != null;
+  if (!everSettled && (d.rationale !== undefined || d.confidenceScore !== undefined)) {
+    const ledgerAt = await earliestSettlementLedgerAt(owned.userId, owned.id);
+    if (ledgerAt) {
+      everSettled = true;
+      await db
+        .update(parlaysTable)
+        .set({ firstSettledAt: ledgerAt })
+        .where(and(eq(parlaysTable.id, owned.id), isNull(parlaysTable.firstSettledAt)));
+    }
+  }
+  if ((d.rationale !== undefined || d.confidenceScore !== undefined) && everSettled) {
     res.status(409).json({
       error:
-        "This parlay is already settled: its rationale and confidence score are locked in as the pre-game record and can't be rewritten after the result.",
+        "This parlay has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
     });
     return;
   }
@@ -301,17 +335,101 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
   if (d.confidenceScore !== undefined) updateValues.confidenceScore = d.confidenceScore;
   if (d.rationale !== undefined) updateValues.rationale = d.rationale;
 
+  // Re-check the ever-settled lock in the UPDATE itself so a settle landing
+  // between the read above and this write cannot let a rationale/confidence
+  // edit slip through.
+  const lockGuard =
+    d.rationale !== undefined || d.confidenceScore !== undefined
+      ? and(
+          eq(parlaysTable.status, "pending"),
+          isNull(parlaysTable.settledAt),
+          isNull(parlaysTable.firstSettledAt),
+        )
+      : undefined;
   const [updated] = await db
     .update(parlaysTable)
     .set(updateValues)
-    .where(eq(parlaysTable.id, params.data.id))
+    .where(and(eq(parlaysTable.id, params.data.id), lockGuard))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: "Parlay not found" });
+    if (d.rationale !== undefined || d.confidenceScore !== undefined) {
+      res.status(409).json({
+        error:
+          "This parlay has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+      });
+    } else {
+      res.status(404).json({ error: "Parlay not found" });
+    }
     return;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
   res.json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
+});
+
+// POST /parlays/:id/corrections — append a correction note to an
+// ever-settled parlay. Owner-only. This is the only correction path for the
+// locked rationale/confidence record: notes are appended with a timestamp
+// and are never edited or deleted through the API.
+router.post("/parlays/:id/corrections", requireProfile, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid parlay id" });
+    return;
+  }
+  const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+  if (note.length === 0 || note.length > 1000) {
+    res.status(400).json({ error: "Correction note must be between 1 and 1000 characters" });
+    return;
+  }
+  const [existing] = await db.select().from(parlaysTable).where(eq(parlaysTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Parlay not found" });
+    return;
+  }
+  if (existing.userId !== req.currentUser!.id) {
+    res.status(403).json({ error: "You can only add correction notes to your own parlays" });
+    return;
+  }
+  if ((existing.correctionNotes ?? []).length >= 100) {
+    res.status(409).json({ error: "Correction history is full for this parlay" });
+    return;
+  }
+  if (existing.firstSettledAt == null && existing.settledAt == null && existing.status === "pending") {
+    const ledgerAt = await earliestSettlementLedgerAt(existing.userId, existing.id);
+    if (ledgerAt) {
+      await db
+        .update(parlaysTable)
+        .set({ firstSettledAt: ledgerAt })
+        .where(and(eq(parlaysTable.id, existing.id), isNull(parlaysTable.firstSettledAt)));
+    }
+  }
+  const [updated] = await db
+    .update(parlaysTable)
+    .set({
+      correctionNotes: sql`coalesce(${parlaysTable.correctionNotes}, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('note', ${note}::text, 'createdAt', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))`,
+    })
+    .where(
+      and(
+        eq(parlaysTable.id, id),
+        eq(parlaysTable.userId, req.currentUser!.id),
+        or(
+          isNotNull(parlaysTable.firstSettledAt),
+          isNotNull(parlaysTable.settledAt),
+          sql`${parlaysTable.status} <> 'pending'`,
+        ),
+        sql`jsonb_array_length(coalesce(${parlaysTable.correctionNotes}, '[]'::jsonb)) < 100`,
+      ),
+    )
+    .returning();
+  if (!updated) {
+    res.status(409).json({
+      error: "Correction notes are for parlays that have been settled at least once; edit the rationale directly while the parlay is still pending.",
+    });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, updated.userId));
+  res.status(201).json(await formatParlay(updated, user?.displayName ?? "Unknown", updated.userId));
 });
 
 // PATCH /parlays/:id/legs/:legId — correct a pending parlay leg's odds.
@@ -723,6 +841,11 @@ router.patch("/parlays/:id/settle", requireProfile, async (req, res): Promise<vo
   // Perform the parlay update, leg updates, and the bankroll ledger insert
   // atomically so a mid-settle crash can't leave the parlay settled without
   // the balance moving.
+  const settledNow = new Date();
+  const firstSettledAt =
+    existing.firstSettledAt ??
+    (await earliestSettlementLedgerAt(existing.userId, existing.id)) ??
+    settledNow;
   let updated: typeof parlaysTable.$inferSelect;
   try {
     updated = await db.transaction(async (tx) => {
@@ -738,7 +861,8 @@ router.patch("/parlays/:id/settle", requireProfile, async (req, res): Promise<vo
         reasoningQuality: reasoningQuality ?? null,
         whatHappened: whatHappened ?? null,
         missReason: missReason ?? null,
-        settledAt: new Date(),
+        settledAt: settledNow,
+        firstSettledAt, 
       })
       .where(and(eq(parlaysTable.id, params.data.id), eq(parlaysTable.status, "pending"), isNull(parlaysTable.settledAt)))
       .returning();
@@ -845,7 +969,15 @@ router.post("/parlays/:id/unsettle", requireProfile, async (req, res): Promise<v
       // racing settle) can never double-append the reversal.
       const [updatedParlay] = await tx
         .update(parlaysTable)
-        .set({ status: "pending", actualPayout: null, settledAt: null })
+        .set({
+          status: "pending",
+          actualPayout: null,
+          settledAt: null,
+          // Preserve the ever-settled lock. Legacy rows settled before
+          // firstSettledAt existed backfill from their settledAt here, the
+          // last moment before it is cleared.
+          firstSettledAt: sql`coalesce(${parlaysTable.firstSettledAt}, ${parlaysTable.settledAt}, clock_timestamp())`,
+        })
         .where(and(eq(parlaysTable.id, params.data.id), isNotNull(parlaysTable.settledAt)))
         .returning();
       if (!updatedParlay) {
