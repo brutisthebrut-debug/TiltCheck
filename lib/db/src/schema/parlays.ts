@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, numeric, date, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, numeric, date, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -24,6 +24,15 @@ export const parlaysTable = pgTable("parlays", {
   missReason: text("miss_reason"), // bad_read | bad_price | lineup_injury | emotional | misunderstood_market | normal_variance | na
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Ever-settled lock: set on first settlement and never cleared by unsettle,
+  // so rationale/confidence stay frozen even while a result is reopened.
+  firstSettledAt: timestamp("first_settled_at", { withTimezone: true }),
+  // Append-only correction history. Notes are added through the corrections
+  // endpoint only; there is no update or delete path for an existing note.
+  correctionNotes: jsonb("correction_notes")
+    .$type<Array<{ note: string; createdAt: string }>>()
+    .notNull()
+    .default([]),
 });
 
 export const parlayLegsTable = pgTable("parlay_legs", {
@@ -38,7 +47,12 @@ export const parlayLegsTable = pgTable("parlay_legs", {
   status: text("status").notNull().default("pending"),
 });
 
-export const insertParlaySchema = createInsertSchema(parlaysTable).omit({ id: true, createdAt: true });
+export const insertParlaySchema = createInsertSchema(parlaysTable).omit({
+  id: true,
+  createdAt: true,
+  firstSettledAt: true,
+  correctionNotes: true,
+});
 export const insertParlayLegSchema = createInsertSchema(parlayLegsTable).omit({ id: true });
 export type InsertParlay = z.infer<typeof insertParlaySchema>;
 export type InsertParlayLeg = z.infer<typeof insertParlayLegSchema>;

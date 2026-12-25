@@ -3,13 +3,15 @@
  *   - bankroll transactions: zero / wrong-direction amounts are rejected
  *   - settlement: negative actualPayoutOverride can't record impossible wins
  *   - settled bets/parlays: financial fields (odds/stake) and the
- *     pre-commitment record (rationale/confidenceScore) are frozen
+ *     pre-commitment record (rationale/confidenceScore) are frozen, and the
+ *     rationale/confidence lock is ever-settled: unsettling reopens only the
+ *     result, corrections are append-only notes
  *   - stats summary: money math includes settled parlays (matches bankroll ROI)
  *   - beta email allowlist: only invited emails can claim/create a profile
  */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import request from "supertest";
-import { inArray, like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 
 let currentClerkUserId: string | null = null;
 
@@ -37,6 +39,8 @@ process.env.BETA_SEAT_LIMIT = "0";
 delete process.env.BETA_ALLOWED_EMAILS;
 
 import app from "../app";
+import { formatBet } from "../routes/bets";
+import { formatParlay } from "../routes/parlays";
 import {
   db,
   pool,
@@ -268,6 +272,223 @@ describe("settled bets/parlays freeze financial and pre-commitment fields", () =
     expect(parlayEdit.status).toBe(200);
     expect(parlayEdit.body.rationale).toBe("sharpened why");
     expect(parlayEdit.body.confidenceScore).toBe(7);
+  });
+
+  it("keeps rationale/confidence locked after unsettle and appends correction notes only", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "locked-in why" });
+    const settled = await request(app)
+      .patch(`/api/bets/${bet.id}/settle`)
+      .send({ status: "lost" });
+    expect(settled.status).toBe(200);
+    expect(settled.body.firstSettledAt).toBeTruthy();
+
+    const reopened = await request(app).post(`/api/bets/${bet.id}/unsettle`).send({});
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.status).toBe("pending");
+    expect(reopened.body.settledAt).toBeNull();
+    expect(reopened.body.firstSettledAt).toBe(settled.body.firstSettledAt);
+
+    const rationaleEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ rationale: "rewrite after unsettle" });
+    expect(rationaleEdit.status).toBe(409);
+    const confidenceEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ confidenceScore: 9 });
+    expect(confidenceEdit.status).toBe(409);
+
+    const firstNote = await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Correction: I meant the other side of the total." });
+    expect(firstNote.status).toBe(201);
+    expect(firstNote.body.rationale).toBe("locked-in why");
+    expect(firstNote.body.correctionNotes).toHaveLength(1);
+    expect(firstNote.body.correctionNotes[0].note).toBe(
+      "Correction: I meant the other side of the total.",
+    );
+    expect(firstNote.body.correctionNotes[0].createdAt).toBeTruthy();
+
+    const secondNote = await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Second correction stays after the first." });
+    expect(secondNote.status).toBe(201);
+    expect(secondNote.body.correctionNotes.map((n: { note: string }) => n.note)).toEqual([
+      "Correction: I meant the other side of the total.",
+      "Second correction stays after the first.",
+    ]);
+
+    const fetched = await request(app).get(`/api/bets/${bet.id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.correctionNotes).toHaveLength(2);
+    expect(fetched.body.rationale).toBe("locked-in why");
+    expect(fetched.body.confidenceScore).toBe(5);
+  });
+
+  it("keeps parlay rationale/confidence locked after unsettle and appends correction notes only", async () => {
+    const user = await createLinkedUser();
+    const parlay = await createParlay(user, { rationale: "locked-in why" });
+    const settled = await request(app)
+      .patch(`/api/parlays/${parlay.id}/settle`)
+      .send({ status: "won" });
+    expect(settled.status).toBe(200);
+    expect(settled.body.firstSettledAt).toBeTruthy();
+
+    const reopened = await request(app).post(`/api/parlays/${parlay.id}/unsettle`).send({});
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.status).toBe("pending");
+    expect(reopened.body.settledAt).toBeNull();
+    expect(reopened.body.firstSettledAt).toBe(settled.body.firstSettledAt);
+
+    const rationaleEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ rationale: "rewrite after unsettle" });
+    expect(rationaleEdit.status).toBe(409);
+    const confidenceEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ confidenceScore: 9 });
+    expect(confidenceEdit.status).toBe(409);
+
+    const note = await request(app)
+      .post(`/api/parlays/${parlay.id}/corrections`)
+      .send({ note: "Correction: leg two was the typo, original why stands." });
+    expect(note.status).toBe(201);
+    expect(note.body.rationale).toBe("locked-in why");
+    expect(note.body.correctionNotes).toHaveLength(1);
+
+    const fetched = await request(app).get(`/api/parlays/${parlay.id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.correctionNotes[0].note).toBe(
+      "Correction: leg two was the typo, original why stands.",
+    );
+  });
+
+  it("backfills the ever-settled lock for legacy settled rows on unsettle", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "legacy why" });
+    const settled = await request(app)
+      .patch(`/api/bets/${bet.id}/settle`)
+      .send({ status: "lost" });
+    expect(settled.status).toBe(200);
+    // Simulate a row settled before firstSettledAt existed.
+    await db
+      .update(betsTable)
+      .set({ firstSettledAt: null })
+      .where(eq(betsTable.id, bet.id));
+
+    const reopened = await request(app).post(`/api/bets/${bet.id}/unsettle`).send({});
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.firstSettledAt).toBe(settled.body.settledAt);
+
+    const rationaleEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ rationale: "legacy rewrite" });
+    expect(rationaleEdit.status).toBe(409);
+  });
+
+  it("locks legacy plays that were settled and reopened before firstSettledAt existed", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "legacy reopened why" });
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    await request(app).post(`/api/bets/${bet.id}/unsettle`).send({});
+    await db.update(betsTable).set({ firstSettledAt: null }).where(eq(betsTable.id, bet.id));
+
+    const betEdit = await request(app)
+      .patch(`/api/bets/${bet.id}`)
+      .send({ rationale: "legacy rewrite" });
+    expect(betEdit.status).toBe(409);
+    const betNote = await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Legacy correction, original stands." });
+    expect(betNote.status).toBe(201);
+    expect(betNote.body.firstSettledAt).toBeTruthy();
+    expect(betNote.body.rationale).toBe("legacy reopened why");
+
+    const parlay = await createParlay(user, { rationale: "legacy reopened why" });
+    await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "won" });
+    await request(app).post(`/api/parlays/${parlay.id}/unsettle`).send({});
+    await db
+      .update(parlaysTable)
+      .set({ firstSettledAt: null })
+      .where(eq(parlaysTable.id, parlay.id));
+
+    const parlayEdit = await request(app)
+      .patch(`/api/parlays/${parlay.id}`)
+      .send({ confidenceScore: 9 });
+    expect(parlayEdit.status).toBe(409);
+    const parlayNote = await request(app)
+      .post(`/api/parlays/${parlay.id}/corrections`)
+      .send({ note: "Legacy parlay correction, original stands." });
+    expect(parlayNote.status).toBe(201);
+    expect(parlayNote.body.firstSettledAt).toBeTruthy();
+  });
+
+  it("backfills the ever-settled lock for a legacy settled parlay on unsettle", async () => {
+    const user = await createLinkedUser();
+    const parlay = await createParlay(user, { rationale: "legacy why" });
+    const settled = await request(app)
+      .patch(`/api/parlays/${parlay.id}/settle`)
+      .send({ status: "won" });
+    expect(settled.status).toBe(200);
+    await db
+      .update(parlaysTable)
+      .set({ firstSettledAt: null })
+      .where(eq(parlaysTable.id, parlay.id));
+
+    const reopened = await request(app).post(`/api/parlays/${parlay.id}/unsettle`).send({});
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.firstSettledAt).toBe(settled.body.settledAt);
+  });
+
+  it("keeps correction notes and firstSettledAt owner-only in formatted payloads", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "private why" });
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Private correction" });
+    const [betRow] = await db.select().from(betsTable).where(eq(betsTable.id, bet.id));
+    const ownerView = formatBet(betRow, "Owner", user.id);
+    const otherView = formatBet(betRow, "Owner", user.id + 999999);
+    expect(ownerView.correctionNotes).toHaveLength(1);
+    expect(ownerView.firstSettledAt).toBeTruthy();
+    expect(otherView.correctionNotes).toEqual([]);
+    expect(otherView.firstSettledAt).toBeNull();
+    expect(otherView.rationale).toBeNull();
+
+    const parlay = await createParlay(user, { rationale: "private why" });
+    await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "won" });
+    await request(app)
+      .post(`/api/parlays/${parlay.id}/corrections`)
+      .send({ note: "Private parlay correction" });
+    const [parlayRow] = await db
+      .select()
+      .from(parlaysTable)
+      .where(eq(parlaysTable.id, parlay.id));
+    const parlayOwnerView = await formatParlay(parlayRow, "Owner", user.id);
+    const parlayOtherView = await formatParlay(parlayRow, "Owner", user.id + 999999);
+    expect(parlayOwnerView.correctionNotes).toHaveLength(1);
+    expect(parlayOtherView.correctionNotes).toEqual([]);
+    expect(parlayOtherView.firstSettledAt).toBeNull();
+    expect(parlayOtherView.rationale).toBeNull();
+  });
+
+  it("rejects correction notes before first settlement and from other users", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "pending why" });
+    const pendingNote = await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Too early" });
+    expect(pendingNote.status).toBe(409);
+
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    const other = await createLinkedUser();
+    currentClerkUserId = other.clerkUserId;
+    const foreignNote = await request(app)
+      .post(`/api/bets/${bet.id}/corrections`)
+      .send({ note: "Not my bet" });
+    expect(foreignNote.status).toBe(403);
+    currentClerkUserId = user.clerkUserId;
   });
 
   it("still allows odds/stake edits while a bet is pending", async () => {
