@@ -280,6 +280,21 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
     });
     return;
   }
+  // The pre-commitment record is frozen once a parlay is settled too:
+  // rationale and confidenceScore are the "why" locked in before the result,
+  // so rewriting them after settlement would erase the decision being
+  // graded. Post-settlement review fields are set at settle time, not here;
+  // the name stays editable.
+  if (
+    (d.rationale !== undefined || d.confidenceScore !== undefined) &&
+    (owned.status !== "pending" || owned.settledAt != null)
+  ) {
+    res.status(409).json({
+      error:
+        "This parlay is already settled: its rationale and confidence score are locked in as the pre-game record and can't be rewritten after the result.",
+    });
+    return;
+  }
   const updateValues: Record<string, unknown> = {};
   if (d.name !== undefined) updateValues.name = d.name;
   if (d.stake !== undefined) updateValues.stake = String(d.stake);

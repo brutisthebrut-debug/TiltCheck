@@ -222,7 +222,6 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
   // Financial fields are frozen once a bet is settled: the recorded result
   // and its bankroll ledger entry were computed from the original odds/stake,
   // so editing them would silently desync the bet from the money that moved.
-  // Non-financial fields (rationale, tags, etc.) stay editable.
   if (
     (d.odds !== undefined || d.stake !== undefined) &&
     (existing.status !== "pending" || existing.settledAt != null)
@@ -230,6 +229,21 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     res.status(409).json({
       error:
         "This bet is already settled — its odds and stake are locked into the recorded result and bankroll ledger. If the numbers were wrong, delete the bet and re-log it.",
+    });
+    return;
+  }
+  // The pre-commitment record is frozen once a bet is settled too: rationale
+  // and confidenceScore are the "why" locked in before the result, so
+  // rewriting them after settlement would erase the decision being graded.
+  // Post-settlement review fields are set at settle time, not here; tags
+  // stay editable.
+  if (
+    (d.rationale !== undefined || d.confidenceScore !== undefined) &&
+    (existing.status !== "pending" || existing.settledAt != null)
+  ) {
+    res.status(409).json({
+      error:
+        "This bet is already settled: its rationale and confidence score are locked in as the pre-game record and can't be rewritten after the result.",
     });
     return;
   }
