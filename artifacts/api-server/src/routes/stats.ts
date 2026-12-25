@@ -331,11 +331,16 @@ router.get("/stats/confidence-analysis", async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
+  let userId = query.data.userId ?? req.currentUser?.id;
   if (userId == null) {
     const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
     if (!u) { res.json([]); return; }
     userId = u.id;
+  } else if (query.data.userId != null && !(await userInSocialScope(req, userId))) {
+    // Crew scoping: another bettor's numbers are visible only within a
+    // shared crew (same policy as recap, badges, and streaks).
+    res.status(404).json({ error: "User not found" });
+    return;
   }
 
   const bets = (
@@ -388,14 +393,6 @@ router.get("/stats/insights", requirePro, async (req, res): Promise<void> => {
     res.status(403).json({ error: "You can only review your own insights" });
     return;
   }
-  const emptyInsights = {
-    reviewedCount: 0,
-    lossesWithReason: 0,
-    missReasons: [],
-    soundReasoning: { total: 0, wins: 0, winRate: 0 },
-    flawedReasoning: { total: 0, wins: 0, winRate: 0 },
-    recentNotes: [],
-  };
   const sportFilter = query.data.sport ?? null;
   const sinceParam = query.data.since ?? null;
   if (sinceParam != null && !isRealCalendarDate(sinceParam)) {
@@ -404,12 +401,9 @@ router.get("/stats/insights", requirePro, async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
-  if (userId == null) {
-    const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
-    if (!u) { res.json(emptyInsights); return; }
-    userId = u.id;
-  }
+  // Owner-only includes the no-param path: always the session user,
+  // never a scope fallback that could land on another bettor.
+  const userId = req.currentUser!.id;
 
   const bets = await db.select().from(betsTable).where(
     and(

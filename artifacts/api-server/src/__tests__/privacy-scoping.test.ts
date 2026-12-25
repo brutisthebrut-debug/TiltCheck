@@ -162,7 +162,7 @@ describe("streaks are crew-scoped", () => {
 });
 
 describe("by-userId stats endpoints are crew-scoped", () => {
-  const ENDPOINTS = ["/api/stats/summary", "/api/stats/by-sport", "/api/stats/confidence-analysis", "/api/stats/insights"];
+  const ENDPOINTS = ["/api/stats/summary", "/api/stats/by-sport", "/api/stats/confidence-analysis"];
 
   it("cross-crew stats 404; same-crew and own work", async () => {
     const { row: me, clerkUserId } = await createUser("Viewer");
@@ -180,6 +180,10 @@ describe("by-userId stats endpoints are crew-scoped", () => {
       expect((await request(app).get(`${path}?userId=${mate.id}`)).status, `${path} same-crew`).toBe(200);
       expect((await request(app).get(`${path}?userId=${stranger.id}`)).status, `${path} cross-crew`).toBe(404);
     }
+    // Insights is owner-only (post-mortem text): mate and stranger both 403.
+    expect((await request(app).get(`/api/stats/insights?userId=${me.id}`)).status, "insights own").toBe(200);
+    expect((await request(app).get(`/api/stats/insights?userId=${mate.id}`)).status, "insights same-crew").toBe(403);
+    expect((await request(app).get(`/api/stats/insights?userId=${stranger.id}`)).status, "insights cross-crew").toBe(403);
   });
 });
 

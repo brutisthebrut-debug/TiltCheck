@@ -428,6 +428,7 @@ describe("insights owner-only and narrative scrub hardening", () => {
     expect(JSON.stringify(ownInsights.body)).toContain("OWN_POSTMORTEM");
     const noParamInsights = await request(app).get("/api/stats/insights");
     expect(noParamInsights.status).toBe(200);
+    expect(JSON.stringify(noParamInsights.body)).toContain("OWN_POSTMORTEM");
     expect(JSON.stringify(noParamInsights.body)).not.toContain("MATE_SECRET_POSTMORTEM");
   });
 
