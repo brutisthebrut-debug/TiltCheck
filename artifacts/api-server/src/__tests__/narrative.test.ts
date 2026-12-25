@@ -61,6 +61,7 @@ describe("assembleRecapFacts", () => {
       recap,
       myBets: bets as never,
       myParlays: parlays as never,
+      viewerIsOwner: true,
     });
     if (!result.hasData) throw new Error("expected facts");
     return result.facts;
@@ -79,6 +80,7 @@ describe("assembleRecapFacts", () => {
       recap,
       myBets: bets as never,
       myParlays: parlays as never,
+      viewerIsOwner: true,
     });
   }
 

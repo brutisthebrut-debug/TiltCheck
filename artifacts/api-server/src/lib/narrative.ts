@@ -72,7 +72,7 @@ export type RecapFacts = {
    */
   leakContext: {
     /** Worst sport by net dollars, ≥5 bets, at least –$50 in the hole. */
-    worstSport: { sport: string; netLoss: number; bets: number } | null;
+    worstSport: { sport: string; netLoss: number | null; bets: number } | null;
     /** Most repeated self-graded mistake, ≥3 occurrences. */
     topMissReason: { reason: string; count: number; recentCount: number } | null;
     /** High-confidence plays (7+) win rate when it is genuinely bad (<45%). */
@@ -95,8 +95,8 @@ export type RecapFacts = {
    * The AI should cite these when commenting on where the bettor wins/bleeds.
    */
   edgeFinderSummary: {
-    top: { sport: string; roi: number; bets: number; netProfit: number }[];
-    bottom: { sport: string; roi: number; bets: number; netProfit: number }[];
+    top: { sport: string; roi: number | null; bets: number; netProfit: number | null }[];
+    bottom: { sport: string; roi: number | null; bets: number; netProfit: number | null }[];
   } | null;
 };
 
@@ -111,6 +111,31 @@ export type RecapFactsResult =
   | { hasData: true; facts: RecapFacts };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * Scrub route-enriched facts after all enrichment and challenge injection.
+ * assembleRecapFacts nulls base money facts, but leak context, Edge Finder
+ * lanes, ROI band, and closed-challenge values are attached afterwards in
+ * the route. For a non-owner viewer those money and reasoning fields are
+ * nulled here, immediately before generation. Owner facts pass through
+ * unchanged. Mutates and returns the same facts object.
+ */
+export function scrubEnrichedNarrativeFacts(facts: RecapFacts, viewerIsOwner: boolean): RecapFacts {
+  if (viewerIsOwner) return facts;
+  if (facts.leakContext) {
+    if (facts.leakContext.worstSport) facts.leakContext.worstSport.netLoss = null;
+    facts.leakContext.topMissReason = null;
+  }
+  if (facts.edgeFinderSummary) {
+    for (const lane of [...facts.edgeFinderSummary.top, ...facts.edgeFinderSummary.bottom]) {
+      lane.roi = null;
+      lane.netProfit = null;
+    }
+  }
+  facts.roiPercentileBand = null;
+  if (facts.closedChallenge) facts.closedChallenge.formattedValue = null;
+  return facts;
+}
+
 
 export function assembleRecapFacts(input: {
   displayName: string;
@@ -118,13 +143,13 @@ export function assembleRecapFacts(input: {
   myBets: RecapBet[];
   myParlays: RecapParlay[];
   /**
-   * False when a crew member is reading someone else's tape: every money
-   * fact is nulled before generation so the model never sees another
-   * member's amounts. Defaults to true for the bettor's own narrative.
+   * True only when the bettor is reading their own tape. Anything else,
+   * including omitted, fails closed: every money fact is nulled before
+   * generation so the model never sees another member's amounts.
    */
   viewerIsOwner?: boolean;
 }): RecapFactsResult {
-  const viewerIsOwner = input.viewerIsOwner !== false;
+  const viewerIsOwner = input.viewerIsOwner === true;
   const { displayName, recap } = input;
   const p = recap.personal;
   const from = new Date(`${recap.weekStart}T00:00:00Z`).getTime();
@@ -259,12 +284,12 @@ Hard rules:
 - If closedChallenge is null or absent, do not mention a challenge at all.
 
 Richer context rules (only when the corresponding fact is non-null):
-- leakContext.worstSport: name the sport and the dollar amount it has cost all-time. Do not suggest avoiding it.
+- leakContext.worstSport: name the sport and, when netLoss is non-null, the dollar amount it has cost all-time. If netLoss is null, name the sport only, with no amount. Do not suggest avoiding it.
 - leakContext.topMissReason: name the repeated mistake pattern (e.g. "emotional bets") and how often it appears; note whether it has been happening lately (recentCount > 0).
 - leakContext.overconfidence: call out the calibration gap — high confidence, low hit rate.
 - calibrationContext: weave in the high-confidence hit rate as a signal of whether their conviction is calibrated.
 - roiPercentileBand: only mention it when it is "top_10" or "top_25" (positive reinforcement) or "bottom_10" (honest tough love). Skip "median" and "bottom_25" — they add no signal worth citing in 200 words.
-- edgeFinderSummary: if present, reference the top and/or bottom sport lanes to give the week a concrete historical frame. Cite their ROI and bet count so the numbers land.`;
+- edgeFinderSummary: if present, reference the top and/or bottom sport lanes to give the week a concrete historical frame. Cite their ROI and bet count when roi is non-null; if roi is null, cite bet count only, with no ROI or profit figure.`;
 
 /**
  * Generate the narrative for one bettor-week. Throws on provider failure —

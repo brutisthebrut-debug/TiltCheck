@@ -19,7 +19,7 @@ import {
 import { isValidAmericanOdds } from "../lib/odds";
 import { isRealCalendarDate } from "../lib/dates";
 import { computeWeeklyRecap, redactWeeklyRecapForViewer, mondayOf, lastCompletedWeekStart, dayOf } from "../lib/recap";
-import { assembleRecapFacts, generateRecapNarrative, NARRATIVE_MODEL } from "../lib/narrative";
+import { assembleRecapFacts, generateRecapNarrative, scrubEnrichedNarrativeFacts, NARRATIVE_MODEL } from "../lib/narrative";
 import { logger } from "../lib/logger";
 import { requireProfile } from "../middlewares/auth";
 import { requirePro } from "../middlewares/billing";
@@ -331,12 +331,12 @@ router.get("/stats/confidence-analysis", async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
+  let userId = query.data.userId ?? req.currentUser?.id;
   if (userId == null) {
     const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
     if (!u) { res.json([]); return; }
     userId = u.id;
-  } else if (!(await userInSocialScope(req, userId))) {
+  } else if (query.data.userId != null && !(await userInSocialScope(req, userId))) {
     // Crew scoping: another bettor's numbers are visible only within a
     // shared crew (same policy as recap, badges, and streaks).
     res.status(404).json({ error: "User not found" });
@@ -378,21 +378,21 @@ router.get("/stats/confidence-analysis", async (req, res): Promise<void> => {
   res.json(result);
 });
 
-// GET /stats/insights
+// GET /stats/insights — reasoning insights carry post-mortem text
+// (whatHappened notes) and miss-reason aggregates: owner-only, like
+// lessons. A userId param is only accepted when it matches the session
+// user (the demo mount browses as the demo POV member). Any other
+// userId, crew mate or stranger, is 403 before any data read.
 router.get("/stats/insights", requirePro, async (req, res): Promise<void> => {
   const query = GetStatsInsightsQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
     return;
   }
-  const emptyInsights = {
-    reviewedCount: 0,
-    lossesWithReason: 0,
-    missReasons: [],
-    soundReasoning: { total: 0, wins: 0, winRate: 0 },
-    flawedReasoning: { total: 0, wins: 0, winRate: 0 },
-    recentNotes: [],
-  };
+  if (query.data.userId != null && query.data.userId !== req.currentUser!.id) {
+    res.status(403).json({ error: "You can only review your own insights" });
+    return;
+  }
   const sportFilter = query.data.sport ?? null;
   const sinceParam = query.data.since ?? null;
   if (sinceParam != null && !isRealCalendarDate(sinceParam)) {
@@ -401,17 +401,9 @@ router.get("/stats/insights", requirePro, async (req, res): Promise<void> => {
   }
   const sinceDate = sinceParam != null ? new Date(`${sinceParam}T00:00:00.000Z`) : null;
 
-  let userId = query.data.userId;
-  if (userId == null) {
-    const [u] = await db.select().from(usersTable).where(userScopeCondition(req)).orderBy(usersTable.id).limit(1);
-    if (!u) { res.json(emptyInsights); return; }
-    userId = u.id;
-  } else if (!(await userInSocialScope(req, userId))) {
-    // Crew scoping: another bettor's numbers are visible only within a
-    // shared crew (same policy as recap, badges, and streaks).
-    res.status(404).json({ error: "User not found" });
-    return;
-  }
+  // Owner-only includes the no-param path: always the session user,
+  // never a scope fallback that could land on another bettor.
+  const userId = req.currentUser!.id;
 
   const bets = await db.select().from(betsTable).where(
     and(
@@ -1366,6 +1358,12 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
   } catch (challengeErr) {
     logger.warn({ err: challengeErr, userId, weekStart }, "Challenge winner lookup failed — continuing without it");
   }
+
+  // Defense in depth: enrichment and challenge injection run after facts
+  // assembly, so scrub enriched money/reasoning facts for non-owners
+  // before generation even though the route guard above already returns
+  // no narrative for another member.
+  scrubEnrichedNarrativeFacts(factsResult.facts, viewerIsOwner);
 
   try {
     // Singleflight: concurrent first views of the same bettor-week share one
