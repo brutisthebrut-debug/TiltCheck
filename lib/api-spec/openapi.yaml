@@ -1711,15 +1711,16 @@ paths:
     get:
       operationId: getStatsPeerBenchmarks
       tags: [stats]
-      summary: Get the bettor's metrics ranked against anonymized platform-wide percentiles (Pro)
+      summary: Get the bettor's metric bands against the anonymous opted-in pool (Pro)
       description: >
-        Pro-only. Returns the signed-in bettor's key metrics (ROI, win rate,
-        calibration, post-mortem rate, tilt frequency) compared against
-        pre-computed platform-wide percentile breakpoints. Percentiles are
-        computed weekly across all opted-in, non-demo users with ≥10 settled
-        plays. The bettor's percentile band is computed server-side — raw
-        per-user data is never exposed. Returns `opted_out: true` when the
-        user has disabled benchmarking on their account.
+        Pro-only, contribute-to-see. Benchmarking is explicit opt-in: the
+        pool requires the toggle, a server-set consent timestamp, and the
+        current consent-copy version. Demo, founder, and TEST accounts are
+        excluded and never counted. A metric band appears only once at
+        least 25 distinct consented contributors with ≥10 settled plays
+        have that metric. Bands only: no exact percentile, breakpoints, or
+        exact sample size is returned. Returns `optedOut: true` when the
+        bettor has not consented.
       responses:
         "200":
           description: Peer benchmark comparison
@@ -2089,10 +2090,9 @@ components:
         includedInBenchmarks:
           type: boolean
           description: >
-            Whether this user's data is included in the platform-wide peer
-            benchmark percentile pool. When false the user also cannot view
-            their own benchmarks (opting out removes them from the sample they
-            would be compared against). Defaults true.
+            Effective benchmarking consent: true only when the user opted
+            in with a server-recorded timestamp under the current consent
+            version. Defaults false; legacy default-on rows read false.
         lessonsResultFilter:
           type: string
           description: Saved Lessons-page result filter ("all", "won", "lost", "push") — follows the user across devices
@@ -2349,31 +2349,10 @@ components:
           type: integer
           description: Days left in the challenge window (0 = last day, -1 = closed)
 
-    PeerBenchmarkBreakpoints:
-      type: object
-      description: Percentile breakpoints for a single metric across the opted-in population
-      required: [p10, p25, p50, p75, p90]
-      properties:
-        p10:
-          type: number
-          description: 10th percentile (bottom 10% of the population)
-        p25:
-          type: number
-          description: 25th percentile (bottom quartile)
-        p50:
-          type: number
-          description: Median
-        p75:
-          type: number
-          description: 75th percentile (top quartile)
-        p90:
-          type: number
-          description: 90th percentile (top 10%)
-
     PeerBenchmark:
       type: object
-      description: A single metric's benchmark — the user's value plus their standing in the population
-      required: [metric, label, userValue, percentile, band, breakpoints, unit, higherIsBetter]
+      description: A single metric's benchmark — the user's value plus their band in the opted-in population
+      required: [metric, label, userValue, band, unit, higherIsBetter]
       properties:
         metric:
           type: string
@@ -2384,9 +2363,6 @@ components:
         userValue:
           type: ["number", "null"]
           description: The user's computed value for this metric; null when insufficient data
-        percentile:
-          type: ["number", "null"]
-          description: User's estimated percentile rank (0–100); null when userValue is null
         band:
           type: ["string", "null"]
           enum: [top_10, top_25, median, bottom_25, bottom_10, null]
@@ -2394,9 +2370,7 @@ components:
             The quartile band the user falls in. top_10 = top 10%, top_25 = top
             25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25%
             (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is
-            null or sampleSize is too small.
-        breakpoints:
-          $ref: "#/components/schemas/PeerBenchmarkBreakpoints"
+            null or fewer than 25 consented contributors have this metric.
         unit:
           type: string
           description: Display unit for values (e.g. "%" or "")
@@ -2411,13 +2385,14 @@ components:
       properties:
         optedOut:
           type: boolean
-          description: True when the user has opted out of benchmarking — benchmarks array will be empty
+          description: True when the user has not consented to benchmarking — benchmarks array will be empty
         sampleSize:
-          type: integer
-          description: Number of users whose data was used to compute the percentile breakpoints
+          type: ["string", "null"]
+          enum: ["25+", null]
+          description: Bucketed pool size only; exact contributor counts are never returned. Null below the 25-contributor floor.
         computedAt:
           type: ["string", "null"]
-          description: ISO timestamp of the last percentile computation; null before the first computation
+          description: ISO timestamp of the last pool computation; null before the first computation
         benchmarks:
           type: array
           items:
@@ -2529,7 +2504,7 @@ components:
           description: Preferred odds display format — follows the user across devices
         includedInBenchmarks:
           type: boolean
-          description: Include my data in anonymous peer benchmarks (opt-out)
+          description: Explicit opt-in to in-product anonymous benchmarking. Consent timestamp and version are server-set; client-supplied consent fields are ignored.
         lessonsResultFilter:
           type: string
           enum: [all, won, lost, push]
@@ -3179,8 +3154,8 @@ components:
           description: >-
             Where this bettor's ROI sits against the anonymous peer pool —
             one of top_10, top_25, median, bottom_25, bottom_10. Null when
-            the bettor opted out of benchmarks, the peer pool is too small
-            (under 5 contributors), or the bettor has no computable ROI yet.
+            the bettor has not consented to benchmarking, the peer pool is
+            below 25 consented contributors, or no computable ROI yet.
       required: [settledCount, recentWindowDays, avgStake, lastLossAt, worstSport, overconfidence, topMissReason, tiltSpiral, trendFlip, roiBand]
 
     EdgeFinderLane:
