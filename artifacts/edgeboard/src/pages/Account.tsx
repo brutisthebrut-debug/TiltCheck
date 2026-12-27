@@ -31,23 +31,28 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 const DELETE_PHRASE = "DELETE"
 
-/** Anonymous peer benchmark opt-out section. */
+/** Anonymous peer benchmark explicit opt-in section. */
 function BenchmarkPrivacySection() {
   const { activeUser, refreshUser } = useUser()
   const queryClient = useQueryClient()
   const [saving, setSaving] = useState(false)
+  const [toggleError, setToggleError] = useState<string | null>(null)
   const updateUser = useUpdateUser()
 
   if (!activeUser) return null
 
+  const excluded = activeUser.isFounder
   const toggle = async (value: boolean) => {
     setSaving(true)
+    setToggleError(null)
     try {
       await updateUser.mutateAsync({ id: activeUser.id, data: { includedInBenchmarks: value } })
       // Refresh the user context so the toggle reflects immediately
       refreshUser?.()
       // Invalidate peer benchmark cache so the Stats page picks up the change
       queryClient.invalidateQueries({ queryKey: getGetStatsPeerBenchmarksQueryKey() })
+    } catch {
+      setToggleError("That did not save. Benchmarking is unchanged; try again.")
     } finally {
       setSaving(false)
     }
@@ -61,9 +66,11 @@ function BenchmarkPrivacySection() {
           Anonymous Benchmarking
         </CardTitle>
         <CardDescription>
-          When enabled, your data is included in the anonymized pool used to compute platform-wide
-          percentile rankings. Only percentile bands are exposed — no individual results, no
-          identifying information. Opt out any time.
+          Off by default. Turn it on to join the anonymous in-product benchmarking pool and see
+          your band on Stats (Pro). Only bands are shown, never exact percentiles, breakpoints, or
+          sample counts, and bands appear only once 25+ bettors have opted in and graded plays.
+          This is not consent for any separate research panel. Turn it off any time; aggregates
+          already shown cannot be unshown.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -71,19 +78,24 @@ function BenchmarkPrivacySection() {
           <Label htmlFor="benchmark-opt-in" className="flex flex-col gap-0.5 cursor-pointer">
             <span className="text-sm font-medium">Include my data in anonymous benchmarks</span>
             <span className="text-xs text-muted-foreground font-normal">
-              {activeUser.includedInBenchmarks
-                ? "Your data is included. You can see where you rank on the Stats page (Pro)."
-                : "Opted out. Your data is excluded and benchmarks won't show on Stats."}
+              {excluded
+                ? "Founder accounts are excluded from the pool and never counted, so benchmarking stays off here."
+                : activeUser.includedInBenchmarks
+                  ? "Included in the anonymous pool. Your band shows on Stats (Pro) once 25+ bettors have opted in."
+                  : "Not included. Turn on to join the anonymous pool and see where you rank (Pro)."}
             </span>
           </Label>
           <Switch
             id="benchmark-opt-in"
             checked={activeUser.includedInBenchmarks}
             onCheckedChange={toggle}
-            disabled={saving}
+            disabled={saving || excluded}
             data-testid="switch-benchmark-opt-in"
           />
         </div>
+        {toggleError && (
+          <p className="mt-2 text-xs text-destructive" role="alert">{toggleError}</p>
+        )}
       </CardContent>
     </Card>
   )

@@ -1,29 +1,118 @@
 /**
- * Peer benchmarking — platform-wide anonymous percentile computation.
+ * Peer benchmarking — platform-wide anonymous band computation.
  *
- * The aggregate job queries all opted-in, non-demo users with ≥10 settled
- * plays, computes 5 metrics per user, then upserts the percentile breakpoints
- * (p10/p25/p50/p75/p90) into the platformStatsTable.
+ * Explicit opt-in only: the pool requires includedInBenchmarks, a server-set
+ * consent timestamp, and the current consent-copy version. Demo, founder,
+ * and TEST accounts are excluded by class and never counted. A metric cell
+ * needs at least 25 distinct consented contributors with ≥10 settled plays
+ * before any band is shown.
  *
  * The job runs lazily: the first call to getOrRefreshPercentiles() after the
  * data ages past REFRESH_DAYS triggers a recompute. No external cron needed.
  *
- * Raw per-user values are never stored or returned — only the population-level
- * breakpoints are persisted.
+ * Raw per-user values, exact percentiles, breakpoints, and exact sample
+ * sizes are never returned. Breakpoints persist server-side only for cells
+ * at or above the cohort floor; suppressed cells store zeroed breakpoints.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   db,
   betsTable,
   parlaysTable,
   usersTable,
   platformStatsTable,
+  recapNarrativesTable,
 } from "@workspace/db";
 import { dayOf } from "./recap";
 
 const REFRESH_DAYS = 7;
 const MIN_SETTLED_PLAYS = 10;
+export const BENCHMARK_MIN_COHORT = 25;
+export const BENCHMARK_CONSENT_VERSION = "2026-12-26-v1";
+
+type BenchmarkUser = Pick<
+  typeof usersTable.$inferSelect,
+  | "includedInBenchmarks"
+  | "benchmarkingConsentAt"
+  | "benchmarkingConsentVersion"
+  | "isDemo"
+  | "isFounder"
+  | "displayName"
+  | "email"
+  | "username"
+>;
+
+/** TEST accounts are operator fixtures, never pool contributors. */
+export function isBenchmarkTestAccount(
+  user: Pick<BenchmarkUser, "displayName" | "email" | "username">,
+): boolean {
+  return (
+    /^TEST ONLY\b/i.test(user.displayName.trim()) ||
+    /^test[_-]/i.test(user.username) ||
+    (user.email != null && /\+test[^@]*@/i.test(user.email))
+  );
+}
+
+/** Consent is fail-closed: boolean, timestamp, and current version together. */
+export function hasBenchmarkConsent(
+  user: Pick<
+    BenchmarkUser,
+    "includedInBenchmarks" | "benchmarkingConsentAt" | "benchmarkingConsentVersion"
+  >,
+): boolean {
+  return (
+    user.includedInBenchmarks === true &&
+    user.benchmarkingConsentAt != null &&
+    user.benchmarkingConsentVersion === BENCHMARK_CONSENT_VERSION
+  );
+}
+
+/** Demo, founder, and TEST rows never contribute to or count toward the pool. */
+export function isBenchmarkPoolExcluded(user: BenchmarkUser): boolean {
+  return user.isDemo || user.isFounder || isBenchmarkTestAccount(user);
+}
+
+/**
+ * One-time legacy reset, idempotent at every boot: rows from the old silent
+ * default-on era have no consent timestamp, so flip them off, clear any
+ * platform aggregates computed from that pool, and drop cached narratives
+ * that may mention a band. Consented rows (timestamp + version) are untouched.
+ */
+export async function ensureBenchmarkingConsentReset(): Promise<number> {
+  return db.transaction(async (tx) => {
+    const flipped = await tx
+      .update(usersTable)
+      .set({ includedInBenchmarks: false, benchmarkingConsentVersion: null })
+      .where(
+        and(
+          eq(usersTable.includedInBenchmarks, true),
+          isNull(usersTable.benchmarkingConsentAt),
+        ),
+      )
+      .returning({ id: usersTable.id });
+    if (flipped.length > 0) {
+      await tx.delete(platformStatsTable);
+      // Any cached narrative may mention a band from the legacy pool,
+      // including narratives belonging to users who were not flipped.
+      await tx.delete(recapNarrativesTable);
+    }
+    return flipped.length;
+  });
+}
+
+/**
+ * A toggle changes pool membership, so cached aggregates and all cached
+ * narratives (which may mention bands from the old pool) must not outlive it.
+ */
+export async function invalidateBenchmarkCaches(): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(platformStatsTable);
+    // Other users' cached narratives may mention bands from a pool that
+    // included the toggling user, so invalidation is not owner-scoped.
+    await tx.delete(recapNarrativesTable);
+  });
+}
 
 export type BenchmarkMetric =
   | "roi"
@@ -207,16 +296,36 @@ function percentile(sorted: number[], p: number): number {
 
 /** Refresh the platform percentile breakpoints across all opted-in real users. */
 async function computeAndStorePlatformPercentiles(): Promise<void> {
-  // Fetch all opted-in real users
-  const users = await db
-    .select({ id: usersTable.id })
+  // Fetch explicitly consented contributors only. Demo, founder, and TEST
+  // accounts are excluded by class even if their toggle is on.
+  const candidates = await db
+    .select({
+      id: usersTable.id,
+      includedInBenchmarks: usersTable.includedInBenchmarks,
+      benchmarkingConsentAt: usersTable.benchmarkingConsentAt,
+      benchmarkingConsentVersion: usersTable.benchmarkingConsentVersion,
+      isDemo: usersTable.isDemo,
+      isFounder: usersTable.isFounder,
+      displayName: usersTable.displayName,
+      email: usersTable.email,
+      username: usersTable.username,
+    })
     .from(usersTable)
     .where(
       and(
         eq(usersTable.isDemo, false),
+        eq(usersTable.isFounder, false),
         eq(usersTable.includedInBenchmarks, true),
+        isNotNull(usersTable.benchmarkingConsentAt),
+        eq(usersTable.benchmarkingConsentVersion, BENCHMARK_CONSENT_VERSION),
+        sql`${usersTable.displayName} !~* '^TEST ONLY( |$)'`,
+        sql`${usersTable.username} !~* '^test[_-]'`,
+        sql`(${usersTable.email} IS NULL OR ${usersTable.email} !~* '[+]test[^@]*@')`,
       ),
     );
+  const users = candidates.filter(
+    (u) => hasBenchmarkConsent(u) && !isBenchmarkPoolExcluded(u),
+  );
 
   // Compute each user's metric values
   const allValues: Record<BenchmarkMetric, number[]> = {
@@ -265,31 +374,26 @@ async function computeAndStorePlatformPercentiles(): Promise<void> {
   for (const metric of BENCHMARK_METRICS) {
     const sorted = [...allValues[metric]].sort((a, b) => a - b);
     const sampleSize = sorted.length;
-    if (sampleSize === 0) continue;
-
+    // Below the cohort floor, persist only the internal count and zeroed
+    // breakpoints. Never leave a stale above-floor row in place, and never
+    // store small-cohort breakpoints that a later bug could expose.
+    const enough = sampleSize >= BENCHMARK_MIN_COHORT;
+    const values = {
+      metric,
+      p10: enough ? percentile(sorted, 10) : 0,
+      p25: enough ? percentile(sorted, 25) : 0,
+      p50: enough ? percentile(sorted, 50) : 0,
+      p75: enough ? percentile(sorted, 75) : 0,
+      p90: enough ? percentile(sorted, 90) : 0,
+      sampleSize,
+      computedAt: now,
+    };
     await db
       .insert(platformStatsTable)
-      .values({
-        metric,
-        p10: percentile(sorted, 10),
-        p25: percentile(sorted, 25),
-        p50: percentile(sorted, 50),
-        p75: percentile(sorted, 75),
-        p90: percentile(sorted, 90),
-        sampleSize,
-        computedAt: now,
-      })
+      .values(values)
       .onConflictDoUpdate({
         target: platformStatsTable.metric,
-        set: {
-          p10: percentile(sorted, 10),
-          p25: percentile(sorted, 25),
-          p50: percentile(sorted, 50),
-          p75: percentile(sorted, 75),
-          p90: percentile(sorted, 90),
-          sampleSize,
-          computedAt: now,
-        },
+        set: values,
       });
   }
 }
@@ -304,7 +408,7 @@ export async function getOrRefreshPercentiles(): Promise<
     Date.now() - REFRESH_DAYS * 24 * 60 * 60 * 1000,
   );
   const isStale =
-    existing.length === 0 ||
+    existing.length < BENCHMARK_METRICS.length ||
     existing.some((r) => r.computedAt < staleCutoff);
 
   if (isStale) {
@@ -341,73 +445,10 @@ export function computeBand(
   }
 }
 
-/** Estimate percentile rank (0–100) for a value given the breakpoints.
- *
- * For higher-is-better metrics (ROI, win rate, etc.):
- *   p10 anchor → rank 10, p90 anchor → rank 90. Monotonically increases.
- *
- * For lower-is-better metrics (tilt_frequency):
- *   p10 (population's lowest/best value) → rank 90; p90 (worst) → rank 10.
- *   Rank decreases as value increases — uses anchors (p10→90, p25→75, … p90→10).
- *
- * Edge cases:
- *   - Collapsed distribution (all breakpoints equal): returns the median rank (50).
- *   - Tied adjacent segments (v1 === v0): segment is skipped so no division-by-zero.
- *   - Values at the boundary of the first/last breakpoint fall into the interpolation
- *     loop rather than being clamped by a `<=` short-circuit.
- */
-export function estimatePercentile(
-  value: number,
-  metric: BenchmarkMetric,
-  bp: typeof platformStatsTable.$inferSelect,
-): number {
-  const higherIsBetter = METRIC_META[metric].higherIsBetter;
-
-  // Collapsed distribution — all breakpoints are the same value.
-  // Return median rank rather than silently pushing the user to an extreme.
-  if (bp.p10 === bp.p90) return 50;
-
-  // Build (value_anchor, rank_anchor) pairs.
-  // For higher-is-better the rank increases with value; for lower-is-better it decreases.
-  const points: [number, number][] = higherIsBetter
-    ? [
-        [bp.p10, 10],
-        [bp.p25, 25],
-        [bp.p50, 50],
-        [bp.p75, 75],
-        [bp.p90, 90],
-      ]
-    : [
-        [bp.p10, 90], // best (lowest) value → highest rank
-        [bp.p25, 75],
-        [bp.p50, 50],
-        [bp.p75, 25],
-        [bp.p90, 10], // worst (highest) value → lowest rank
-      ];
-
-  // Beyond the extreme breakpoints — use strict inequalities so values exactly
-  // at p10 or p90 still fall into the interpolation loop below.
-  if (value < bp.p10) return higherIsBetter ? 5 : 95;
-  if (value > bp.p90) return higherIsBetter ? 95 : 5;
-
-  for (let i = 0; i < points.length - 1; i++) {
-    const [v0, p0] = points[i];
-    const [v1, p1] = points[i + 1];
-    // Skip tied segments to avoid division-by-zero (NaN).
-    if (v1 === v0) continue;
-    if (value >= v0 && value <= v1) {
-      const frac = (value - v0) / (v1 - v0);
-      // Works for both directions: p0 < p1 (higher-is-better) and p0 > p1 (lower-is-better).
-      return Math.round(p0 + frac * (p1 - p0));
-    }
-  }
-  return 50;
-}
-
 /**
- * #189: the single ROI band for the Leak Profile callout. Null when the peer
- * pool is too small (<5 contributors) or the user has no computable ROI.
- * Callers are responsible for the opt-out / demo gating — this only computes.
+ * The single ROI band for the Leak Profile callout. Null when the peer
+ * pool is below the 25-contributor floor or the user has no computable ROI.
+ * Callers are responsible for consent / demo gating — this only computes.
  */
 export async function getRoiBand(userId: number): Promise<string | null> {
   const [bpMap, userVals] = await Promise.all([
@@ -415,23 +456,21 @@ export async function getRoiBand(userId: number): Promise<string | null> {
     computeUserMetricValues(userId),
   ]);
   const bp = bpMap.get("roi");
-  if (!bp || bp.sampleSize < 5) return null;
+  if (!bp || bp.sampleSize < BENCHMARK_MIN_COHORT) return null;
   const value = userVals["roi"];
   if (value == null) return null;
   return computeBand(value, "roi", bp);
 }
 
-/** Compute the full peer benchmark response for a single user. */
+/** Compute the full peer benchmark response for a single user. Bands only. */
 export async function buildPeerBenchmarks(userId: number): Promise<{
-  sampleSize: number;
+  sampleSize: "25+" | null;
   computedAt: string | null;
   benchmarks: Array<{
     metric: BenchmarkMetric;
     label: string;
     userValue: number | null;
-    percentile: number | null;
     band: string | null;
-    breakpoints: { p10: number; p25: number; p50: number; p75: number; p90: number };
     unit: string;
     higherIsBetter: boolean;
   }>;
@@ -441,12 +480,12 @@ export async function buildPeerBenchmarks(userId: number): Promise<{
     computeUserMetricValues(userId),
   ]);
 
-  // Top-level sampleSize and computedAt reflect the overall population snapshot
-  // (take the most recent computedAt across all stored metrics).
-  let sampleSize = 0;
+  // Exact contributor counts never leave the server: watching n tick would
+  // identify who just opted in. The payload carries only the bucket.
+  let maxSampleSize = 0;
   let computedAt: string | null = null;
   for (const row of bpMap.values()) {
-    if (row.sampleSize > sampleSize) sampleSize = row.sampleSize;
+    if (row.sampleSize > maxSampleSize) maxSampleSize = row.sampleSize;
     const ts = row.computedAt.toISOString();
     if (computedAt === null || ts > computedAt) computedAt = ts;
   }
@@ -455,42 +494,22 @@ export async function buildPeerBenchmarks(userId: number): Promise<{
     const bp = bpMap.get(metric);
     const meta = METRIC_META[metric];
     const userValue = userVals[metric] ?? null;
-
-    // Use metric-specific sample size so each metric's sufficiency is judged
-    // against the pool that actually contributed to its breakpoints, not a
-    // global count that could belong to a different metric.
-    const metricSampleSize = bp?.sampleSize ?? 0;
-
-    if (!bp || metricSampleSize < 5) {
-      return {
-        metric,
-        label: meta.label,
-        userValue,
-        percentile: null,
-        band: null,
-        breakpoints: bp
-          ? { p10: bp.p10, p25: bp.p25, p50: bp.p50, p75: bp.p75, p90: bp.p90 }
-          : { p10: 0, p25: 0, p50: 0, p75: 0, p90: 0 },
-        unit: meta.unit,
-        higherIsBetter: meta.higherIsBetter,
-      };
-    }
-
-    const band = userValue != null ? computeBand(userValue, metric, bp) : null;
-    const pctile =
-      userValue != null ? estimatePercentile(userValue, metric, bp) : null;
-
+    // Per-metric cell: this metric's own contributor count decides, even if
+    // another metric clears the floor.
+    const enough = bp != null && bp.sampleSize >= BENCHMARK_MIN_COHORT;
     return {
       metric,
       label: meta.label,
       userValue: userValue != null ? Math.round(userValue * 10) / 10 : null,
-      percentile: pctile,
-      band,
-      breakpoints: { p10: bp.p10, p25: bp.p25, p50: bp.p50, p75: bp.p75, p90: bp.p90 },
+      band: enough && userValue != null ? computeBand(userValue, metric, bp) : null,
       unit: meta.unit,
       higherIsBetter: meta.higherIsBetter,
     };
   });
 
-  return { sampleSize, computedAt, benchmarks };
+  return {
+    sampleSize: maxSampleSize >= BENCHMARK_MIN_COHORT ? "25+" : null,
+    computedAt,
+    benchmarks,
+  };
 }

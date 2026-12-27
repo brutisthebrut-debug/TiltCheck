@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq, desc, and, inArray, gte, sql, lte } from "drizzle-orm";
 import { db, betsTable, parlaysTable, usersTable, transactionsTable, recapNarrativesTable, crewChallengesTable, crewMembersTable } from "@workspace/db";
-import { buildPeerBenchmarks, getRoiBand } from "../lib/peerBenchmarks";
+import { buildPeerBenchmarks, getRoiBand, hasBenchmarkConsent, isBenchmarkPoolExcluded } from "../lib/peerBenchmarks";
 import { metricLabel, formatMetricValue, isLegacyChallengeMetric, type ChallengeMetric } from "../lib/challengeStandings";
 import {
   GetStatsSummaryQueryParams,
@@ -868,12 +868,12 @@ router.get("/stats/leak-profile", requireProfile, requirePro, async (req, res): 
   const trendFlip =
     topLeakImproving && !isDemoRequest(req) && req.currentUser!.leakTrendCelebratedAt == null;
 
-  // #189: where this bettor's ROI sits against the anonymous peer pool.
-  // Gated exactly like the benchmarks endpoint: opted-out users see nothing
-  // (they're not in the sample they'd be compared against) and demo requests
-  // never touch the platform pool. Failure here must never break the profile.
+  // Where this bettor's ROI sits against the anonymous peer pool.
+  // Gated exactly like the benchmarks endpoint: only explicit consent
+  // (boolean + server timestamp + current version) sees a band, and demo
+  // requests never touch the platform pool. Failure never breaks the profile.
   let roiBand: string | null = null;
-  if (!isDemoRequest(req) && req.currentUser!.includedInBenchmarks) {
+  if (!isDemoRequest(req) && hasBenchmarkConsent(req.currentUser!) && !isBenchmarkPoolExcluded(req.currentUser!)) {
     try {
       roiBand = await getRoiBand(self);
     } catch (err) {
@@ -1289,9 +1289,9 @@ router.get("/stats/recap/narrative", requireProfile, async (req, res): Promise<v
         : null;
 
     // ── ROI percentile band ──────────────────────────────────────────────────
-    // Only for the bettor viewing their own narrative, opted in, not demo.
+    // Only for the bettor viewing their own narrative, consented, not demo.
     factsResult.facts.roiPercentileBand = null;
-    if (!isDemoRequest(req) && userId === req.currentUser!.id && req.currentUser!.includedInBenchmarks) {
+    if (!isDemoRequest(req) && userId === req.currentUser!.id && hasBenchmarkConsent(req.currentUser!) && !isBenchmarkPoolExcluded(req.currentUser!)) {
       try {
         factsResult.facts.roiPercentileBand = await getRoiBand(userId);
       } catch (bandErr) {
@@ -1597,14 +1597,14 @@ router.post(
   }
 );
 
-// GET /stats/peer-benchmarks — anonymous platform-wide percentile comparison (Pro)
+// GET /stats/peer-benchmarks — anonymous opted-in pool bands (Pro)
 router.get("/stats/peer-benchmarks", requireProfile, requirePro, async (req, res): Promise<void> => {
   const me = req.currentUser!;
 
-  // Opted-out users get a clean response — they're not in the sample and
-  // can't view benchmarks (the pool they'd compare against excludes them).
-  if (!me.includedInBenchmarks) {
-    res.json({ optedOut: true, sampleSize: 0, computedAt: null, benchmarks: [] });
+  // Contribute-to-see: without explicit consent there is no benchmark view.
+  // optedOut here means "not consented", including legacy default-on rows.
+  if (isDemoRequest(req) || !hasBenchmarkConsent(me) || isBenchmarkPoolExcluded(me)) {
+    res.json({ optedOut: true, sampleSize: null, computedAt: null, benchmarks: [] });
     return;
   }
 
@@ -1616,7 +1616,7 @@ router.get("/stats/peer-benchmarks", requireProfile, requirePro, async (req, res
     res.json({ optedOut: false, ...result });
   } catch (err) {
     logger.warn({ err, userId: me.id }, "Peer benchmark computation failed");
-    res.json({ optedOut: false, sampleSize: 0, computedAt: null, benchmarks: [] });
+    res.json({ optedOut: false, sampleSize: null, computedAt: null, benchmarks: [] });
   }
 });
 

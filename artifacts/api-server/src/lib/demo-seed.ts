@@ -213,6 +213,9 @@ export async function seedDemoBoard(opts: { force: boolean }): Promise<DemoSeedR
           avatarColor: persona.avatarColor,
           startingBankroll: String(persona.startingBankroll),
           isDemo: true,
+          includedInBenchmarks: false,
+          benchmarkingConsentAt: null,
+          benchmarkingConsentVersion: null,
         })
         .returning();
 

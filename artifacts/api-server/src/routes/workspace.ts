@@ -10,6 +10,37 @@ import { userScopeCondition, getSocialUsers } from "../lib/scope";
 
 const router: IRouter = Router();
 
+// Explicit column sets for the board queries. Selecting whole rows pulled
+// every bet/parlay/badge in the database (including rationale and correction
+// history the board never shows) and filtered in JS; on the free tier that
+// full scan is what made the demo leaderboard time out. Scope in SQL, fetch
+// only what the board renders.
+const boardBetColumns = {
+  userId: betsTable.userId,
+  sport: betsTable.sport,
+  odds: betsTable.odds,
+  stake: betsTable.stake,
+  actualPayout: betsTable.actualPayout,
+  status: betsTable.status,
+  confidenceScore: betsTable.confidenceScore,
+  reasoningQuality: betsTable.reasoningQuality,
+  whatHappened: betsTable.whatHappened,
+  missReason: betsTable.missReason,
+  settledAt: betsTable.settledAt,
+};
+const boardParlayColumns = {
+  userId: parlaysTable.userId,
+  odds: parlaysTable.odds,
+  stake: parlaysTable.stake,
+  actualPayout: parlaysTable.actualPayout,
+  status: parlaysTable.status,
+  confidenceScore: parlaysTable.confidenceScore,
+  reasoningQuality: parlaysTable.reasoningQuality,
+  whatHappened: parlaysTable.whatHappened,
+  missReason: parlaysTable.missReason,
+  settledAt: parlaysTable.settledAt,
+};
+
 // ── Decision-quality metrics ────────────────────────────────────────────────
 // The board shouldn't only celebrate whoever ran hottest — these three numbers
 // measure the decisions, not the results. Shared by the leaderboard and the
@@ -119,10 +150,15 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
 
   const comparisons = await Promise.all(
     users.map(async (user) => {
-      const allBets = (await db.select().from(betsTable).where(eq(betsTable.userId, user.id)))
-        .filter((b) => isValidAmericanOdds(b.odds));
-      const allParlays = (await db.select().from(parlaysTable).where(eq(parlaysTable.userId, user.id)))
-        .filter((p) => isValidAmericanOdds(p.odds));
+      const allBets = (
+        await db.select(boardBetColumns).from(betsTable).where(eq(betsTable.userId, user.id))
+      ).filter((b) => isValidAmericanOdds(b.odds));
+      const allParlays = (
+        await db
+          .select(boardParlayColumns)
+          .from(parlaysTable)
+          .where(eq(parlaysTable.userId, user.id))
+      ).filter((p) => isValidAmericanOdds(p.odds));
 
       const settledBets = allBets.filter((b) => SETTLED.includes(b.status) && inWindow(b.settledAt));
       const settledParlays = allParlays.filter((p) => SETTLED.includes(p.status) && inWindow(p.settledAt));
@@ -200,18 +236,40 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
 
   // Crew-scoped: the board ranks the viewer's active crew only.
   const users = await getSocialUsers(req);
-  const scopedIds = new Set(users.map((u) => u.id));
-  const allBets = (await db.select().from(betsTable)).filter(
-    (b) => isValidAmericanOdds(b.odds) && scopedIds.has(b.userId),
-  );
-  const allParlays = (await db.select().from(parlaysTable)).filter(
-    (p) => isValidAmericanOdds(p.odds) && scopedIds.has(p.userId),
-  );
+  const scopedIds = users.map((u) => u.id);
+  const allBets =
+    scopedIds.length === 0
+      ? []
+      : (
+          await db
+            .select(boardBetColumns)
+            .from(betsTable)
+            .where(inArray(betsTable.userId, scopedIds))
+        ).filter((b) => isValidAmericanOdds(b.odds));
+  const allParlays =
+    scopedIds.length === 0
+      ? []
+      : (
+          await db
+            .select(boardParlayColumns)
+            .from(parlaysTable)
+            .where(inArray(parlaysTable.userId, scopedIds))
+        ).filter((p) => isValidAmericanOdds(p.odds));
 
   // Badge chips: up to 3 most recently earned per member (persisted awards
   // only — awarding itself happens on the badge-case endpoint).
   const defById = new Map(BADGE_DEFINITIONS.map((d) => [d.id, d]));
-  const allBadges = await db.select().from(userBadgesTable);
+  const allBadges =
+    scopedIds.length === 0
+      ? []
+      : await db
+          .select({
+            userId: userBadgesTable.userId,
+            badgeId: userBadgesTable.badgeId,
+            earnedAt: userBadgesTable.earnedAt,
+          })
+          .from(userBadgesTable)
+          .where(inArray(userBadgesTable.userId, scopedIds));
   const badgesByUser = new Map<number, { id: string; name: string; emoji: string }[]>();
   for (const b of [...allBadges].sort((a, z) => z.earnedAt.getTime() - a.earnedAt.getTime())) {
     const def = defById.get(b.badgeId);

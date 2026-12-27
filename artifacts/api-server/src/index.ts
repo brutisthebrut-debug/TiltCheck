@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { ensureDemoSeeded } from "./lib/demo-seed";
 import { ensureCrewsBootstrapped } from "./lib/crews";
 import { startNotificationWorker } from "./lib/notificationWorker";
+import { ensureBenchmarkingConsentReset } from "./lib/peerBenchmarks";
 
 const rawPort = process.env["PORT"] ?? "8080";
 const port = Number(rawPort);
@@ -21,6 +22,18 @@ const server = app.listen(port, (err) => {
 
   // Self-seed the public demo board when its world is empty (first production
   // boot, or a dev database that tests have wiped). Idempotent and non-blocking.
+  // Legacy benchmarking rows from the silent default-on era flip off here.
+  // Consent gates are fail-closed before this finishes, so no band can be
+  // served from the old pool while the reset runs.
+  ensureBenchmarkingConsentReset()
+    .then((flipped) => {
+      if (flipped > 0) {
+        logger.info({ flipped }, "Benchmarking legacy consent reset");
+      }
+    })
+    .catch((err) => {
+      logger.error({ err }, "Benchmarking legacy consent reset failed");
+    });
   ensureDemoSeeded()
     .then((result) => {
       if (result.seeded) {
