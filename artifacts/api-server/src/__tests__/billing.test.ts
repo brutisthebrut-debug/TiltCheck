@@ -47,6 +47,7 @@ vi.mock("../whopClient", () => ({
 process.env.BETA_SEAT_LIMIT = "0";
 process.env.WHOP_COMPANY_ID = "biz_test";
 process.env.WHOP_PLAN_ID = "plan_test";
+process.env.BILLING_CHECKOUT_ENABLED = "true";
 
 import app from "../app";
 import { db, pool, usersTable } from "@workspace/db";
@@ -160,6 +161,24 @@ describe("GET /billing/status", () => {
 });
 
 describe("POST /billing/checkout", () => {
+  it("fails closed with 503 billing_disabled when the charging gate is off", async () => {
+    const { clerkUserId } = await createLinkedUser({ whopCheckoutConfigId: "ch_reuse" });
+    currentClerkUserId = clerkUserId;
+    process.env.BILLING_CHECKOUT_ENABLED = "false";
+    try {
+      const res = await request(app)
+        .post("/api/billing/checkout")
+        .send({ returnUrl: "https://app.example/account?upgraded=1" });
+      expect(res.status).toBe(503);
+      expect(res.body.error).toBe("billing_disabled");
+      expect(mockCheckoutCreate).not.toHaveBeenCalled();
+      expect(mockCheckoutRetrieve).not.toHaveBeenCalled();
+      expect(mockPaymentsList).not.toHaveBeenCalled();
+    } finally {
+      process.env.BILLING_CHECKOUT_ENABLED = "true";
+    }
+  });
+
   it("rejects a relative returnUrl", async () => {
     const { clerkUserId } = await createLinkedUser();
     currentClerkUserId = clerkUserId;

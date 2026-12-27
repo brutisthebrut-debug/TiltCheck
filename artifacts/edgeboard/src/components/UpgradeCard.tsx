@@ -1,26 +1,16 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Sparkles } from "lucide-react"
-import { useCreateBillingCheckout } from "@workspace/api-client-react"
-
-const basePath = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 /**
  * The one upgrade surface, dropped wherever a Pro feature would render.
- * Sends the bettor to Whop's hosted checkout; the return redirect lands on
- * /account?upgraded=1 where the server verifies the payment — nothing here
- * grants access.
+ * Checkout is deliberately disabled until the charging gate clears:
+ * production Clerk, Whop plan matching approved founding pricing,
+ * refund terms, and P0 trust proof. No price is shown and no checkout
+ * session can be started from here; the server enforces the same gate
+ * on POST /billing/checkout. Re-enabling requires flipping both.
  */
 export function UpgradeCard({ feature, compact = false }: { feature: string; compact?: boolean }) {
-  const checkout = useCreateBillingCheckout()
-
-  const startCheckout = () => {
-    checkout.mutate(
-      { data: { returnUrl: `${window.location.origin}${basePath}/account?upgraded=1` } },
-      { onSuccess: ({ checkoutUrl }) => window.location.assign(checkoutUrl) },
-    )
-  }
-
   return (
     <Card className="border-primary/40 bg-primary/5 glow-primary" data-testid="card-upgrade-pro">
       <CardContent
@@ -37,22 +27,14 @@ export function UpgradeCard({ feature, compact = false }: { feature: string; com
           <div className={compact ? "min-w-0" : "max-w-md"}>
             <div className="font-semibold text-primary text-glow-primary">TiltCheck Pro</div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {feature} is part of the Pro insight layer. $7 a month, cheaper than the leak it finds.
+              {feature} is part of the planned Pro insight layer. Founding pricing opens
+              only after beta proof, production sign-in, and refund terms are ready.
+              No charge today.
             </p>
-            {checkout.isError && (
-              <p className="mt-1 text-sm text-chart-2" data-testid="text-upgrade-error">
-                Couldn't start checkout — give it another shot in a minute.
-              </p>
-            )}
           </div>
         </div>
-        <Button
-          onClick={startCheckout}
-          disabled={checkout.isPending}
-          data-testid="button-upgrade-pro"
-          className="shrink-0"
-        >
-          {checkout.isPending ? "Opening checkout..." : "Unlock Pro"}
+        <Button disabled data-testid="button-upgrade-pro" className="shrink-0">
+          Pro not open yet
         </Button>
       </CardContent>
     </Card>

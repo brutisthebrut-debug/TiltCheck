@@ -114,8 +114,19 @@ router.post("/billing/checkout", requireProfile, async (req, res): Promise<void>
     return;
   }
   const user = req.currentUser!;
-  if (user.isFounder || (user.proUntil && user.proUntil.getTime() > Date.now())) {
+  if (user.isFounder || user.isDemo || (user.proUntil && user.proUntil.getTime() > Date.now())) {
     res.status(409).json({ error: "already_pro", message: "You're already on Pro." });
+    return;
+  }
+  // Charging gate, fail closed: checkout stays disabled until production
+  // Clerk, an approved-price Whop plan, and refund terms are all ready and
+  // BILLING_CHECKOUT_ENABLED is explicitly set to "true" on the server.
+  // A stray WHOP_PLAN_ID alone must never mint a chargeable session.
+  if (process.env.BILLING_CHECKOUT_ENABLED !== "true") {
+    res.status(503).json({
+      error: "billing_disabled",
+      message: "Pro checkout isn't open yet — no charge today.",
+    });
     return;
   }
   const planId = process.env.WHOP_PLAN_ID;
@@ -136,7 +147,7 @@ router.post("/billing/checkout", requireProfile, async (req, res): Promise<void>
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${CHECKOUT_LOCK_NS}, ${user.id})`);
       const [fresh] = await tx.select().from(usersTable).where(eq(usersTable.id, user.id));
       if (!fresh) return { kind: "gone" as const };
-      if (fresh.isFounder || (fresh.proUntil && fresh.proUntil.getTime() > Date.now())) {
+      if (fresh.isFounder || fresh.isDemo || (fresh.proUntil && fresh.proUntil.getTime() > Date.now())) {
         return { kind: "already" as const };
       }
       if (fresh.whopCheckoutConfigId) {
