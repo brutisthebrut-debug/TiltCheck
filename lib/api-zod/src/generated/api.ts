@@ -29,7 +29,7 @@ export const GetCurrentUserResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -57,7 +57,7 @@ export const MarkRecapSeenResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -78,7 +78,7 @@ export const MarkLeakCelebrationSeenResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -98,7 +98,7 @@ export const ListUnclaimedUsersResponseItem = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -127,7 +127,7 @@ export const ClaimProfileResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -148,7 +148,7 @@ export const ListUsersResponseItem = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -175,7 +175,7 @@ export const UpdateUserBody = zod.object({
   "displayName": zod.string().min(1).optional(),
   "avatarColor": zod.string().optional(),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).optional().describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().optional().describe('Include my data in anonymous peer benchmarks (opt-out)'),
+  "includedInBenchmarks": zod.boolean().optional().describe('Explicit opt-in to in-product anonymous benchmarking. Consent timestamp and version are server-set; client-supplied consent fields are ignored.'),
   "lessonsResultFilter": zod.enum(['all', 'won', 'lost', 'push']).optional().describe('Saved Lessons-page result filter — follows the user across devices'),
   "lessonsQualityFilter": zod.enum(['all', 'sound', 'flawed', 'ungraded']).optional().describe('Saved Lessons-page reasoning-quality filter'),
   "lessonsReasonFilter": zod.string().max(updateUserBodyLessonsReasonFilterMax).optional().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key)')
@@ -191,7 +191,7 @@ export const UpdateUserResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
@@ -1647,7 +1647,7 @@ export const GetLeakProfileResponse = zod.object({
   "tiltEventCount": zod.number().describe('Number of distinct tilt sessions detected in the last 90 days (each session is a 12-hour window with 2+ settled losses). Includes the current active spiral when one is present.')
 }).nullable().describe('Present when the bettor looks mid-tilt right now: at least two settled losses inside the short window, followed by a burst of rapid plays at escalated stakes relative to their own baseline. Null when data is thin (needs a real avgStake baseline) or the pattern is absent.'),
   "trendFlip": zod.boolean().describe('True while the one-time \"trend flipped\" celebration is available: the reported leak\'s trend reads non-negative and the user has not yet seen the celebratory card. Reading this endpoint never consumes the celebration — clients that render the card must POST \/users\/me\/leak-celebration-seen, after which responses return false and the celebration never repeats.'),
-  "roiBand": zod.string().nullable().describe('Where this bettor\'s ROI sits against the anonymous peer pool — one of top_10, top_25, median, bottom_25, bottom_10. Null when the bettor opted out of benchmarks, the peer pool is too small (under 5 contributors), or the bettor has no computable ROI yet.')
+  "roiBand": zod.string().nullable().describe('Where this bettor\'s ROI sits against the anonymous peer pool — one of top_10, top_25, median, bottom_25, bottom_10. Null when the bettor has not consented to benchmarking, the peer pool is below 25 consented contributors, or no computable ROI yet.')
 })
 
 
@@ -1849,26 +1849,18 @@ export const PreBetCheckResponse = zod.object({
 
 
 /**
- * Pro-only. Returns the signed-in bettor's key metrics (ROI, win rate, calibration, post-mortem rate, tilt frequency) compared against pre-computed platform-wide percentile breakpoints. Percentiles are computed weekly across all opted-in, non-demo users with ≥10 settled plays. The bettor's percentile band is computed server-side — raw per-user data is never exposed. Returns `opted_out: true` when the user has disabled benchmarking on their account.
- * @summary Get the bettor's metrics ranked against anonymized platform-wide percentiles (Pro)
+ * Pro-only, contribute-to-see. Explicit opt-in pool, 25-contributor floor per metric, bands only. Returns optedOut true when the bettor has not consented.
+ * @summary Get the bettor's metric bands against the anonymous opted-in pool (Pro)
  */
 export const GetStatsPeerBenchmarksResponse = zod.object({
-  "optedOut": zod.boolean().describe('True when the user has opted out of benchmarking — benchmarks array will be empty'),
-  "sampleSize": zod.number().describe('Number of users whose data was used to compute the percentile breakpoints'),
-  "computedAt": zod.string().nullable().describe('ISO timestamp of the last percentile computation; null before the first computation'),
+  "optedOut": zod.boolean().describe('True when the user has not consented to benchmarking — benchmarks array will be empty'),
+  "sampleSize": zod.union([zod.literal('25+'),zod.literal(null)]).nullable().describe('Bucketed pool size only; exact contributor counts are never returned. Null below the 25-contributor floor.'),
+  "computedAt": zod.string().nullable().describe('ISO timestamp of the last pool computation; null before the first computation'),
   "benchmarks": zod.array(zod.object({
   "metric": zod.enum(['roi', 'win_rate', 'calibration', 'postmortem_rate', 'tilt_frequency']),
   "label": zod.string().describe('Human-readable metric name (e.g. \"Overall ROI\")'),
   "userValue": zod.number().nullable().describe('The user\'s computed value for this metric; null when insufficient data'),
-  "percentile": zod.number().nullable().describe('User\'s estimated percentile rank (0–100); null when userValue is null'),
-  "band": zod.union([zod.literal('top_10'),zod.literal('top_25'),zod.literal('median'),zod.literal('bottom_25'),zod.literal('bottom_10'),zod.literal(null)]).nullable().describe('The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or sampleSize is too small.\n'),
-  "breakpoints": zod.object({
-  "p10": zod.number().describe('10th percentile (bottom 10% of the population)'),
-  "p25": zod.number().describe('25th percentile (bottom quartile)'),
-  "p50": zod.number().describe('Median'),
-  "p75": zod.number().describe('75th percentile (top quartile)'),
-  "p90": zod.number().describe('90th percentile (top 10%)')
-}).describe('Percentile breakpoints for a single metric across the opted-in population'),
+  "band": zod.union([zod.literal('top_10'),zod.literal('top_25'),zod.literal('median'),zod.literal('bottom_25'),zod.literal('bottom_10'),zod.literal(null)]).nullable().describe('The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or fewer than 25 consented contributors have this metric.\n'),
   "unit": zod.string().describe('Display unit for values (e.g. \"%\" or \"\")'),
   "higherIsBetter": zod.boolean().describe('Whether a higher value is better for this metric (false for tilt_frequency)')
 }).describe('A single metric\'s benchmark — the user\'s value plus their standing in the population'))
@@ -1891,7 +1883,7 @@ export const GetWorkspaceResponse = zod.object({
   "recapSeenWeek": zod.string().nullish().describe('Monday (YYYY-MM-DD, UTC) of the last recap week this user opened, or null if never'),
   "isFounder": zod.boolean().describe('Founder of the board — can manage beta invites and see the founder dashboard'),
   "oddsFormat": zod.enum(['american', 'decimal', 'fractional']).describe('Preferred odds display format — follows the user across devices'),
-  "includedInBenchmarks": zod.boolean().describe('Whether this user\'s data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true.\n'),
+  "includedInBenchmarks": zod.boolean().describe('Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false.\n'),
   "lessonsResultFilter": zod.string().describe('Saved Lessons-page result filter (\"all\", \"won\", \"lost\", \"push\") — follows the user across devices'),
   "lessonsQualityFilter": zod.string().describe('Saved Lessons-page reasoning-quality filter (\"all\", \"sound\", \"flawed\", \"ungraded\")'),
   "lessonsReasonFilter": zod.string().describe('Saved Lessons-page miss-reason filter (\"all\" or a miss-reason key like \"bad_read\")')
