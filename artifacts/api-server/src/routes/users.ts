@@ -11,12 +11,19 @@ import {
   userBadgesTable,
   crewsTable,
   crewMembersTable,
+  platformStatsTable,
+  recapNarrativesTable,
 } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { dayOf, lastCompletedWeekStart } from "../lib/recap";
 import { userScopeCondition, getSocialUsers } from "../lib/scope";
 import { isDemoRequest } from "../middlewares/demo";
 import { founderEmail } from "../lib/founder";
+import {
+  BENCHMARK_CONSENT_VERSION,
+  hasBenchmarkConsent,
+  isBenchmarkPoolExcluded,
+} from "../lib/peerBenchmarks";
 import {
   MarkLeakCelebrationSeenResponse,
   MarkRecapSeenResponse,
@@ -239,7 +246,14 @@ router.post("/users/claim", async (req, res): Promise<void> => {
         // board) can never be linked to a real sign-in.
         const [claimed] = await tx
           .update(usersTable)
-          .set({ clerkUserId, email, ...(becomesFounder ? { isFounder: true } : {}) })
+          .set({
+            clerkUserId,
+            email,
+            includedInBenchmarks: false,
+            benchmarkingConsentAt: null,
+            benchmarkingConsentVersion: null,
+            ...(becomesFounder ? { isFounder: true } : {}),
+          })
           .where(
             and(
               eq(usersTable.id, userId),
@@ -289,6 +303,9 @@ router.post("/users/claim", async (req, res): Promise<void> => {
           clerkUserId,
           email,
           isFounder: becomesFounder,
+          includedInBenchmarks: false,
+          benchmarkingConsentAt: null,
+          benchmarkingConsentVersion: null,
         })
         .returning();
       return { status: 200, body: ClaimProfileResponse.parse(formatUser(created)) };
@@ -410,7 +427,11 @@ router.get("/users", async (req, res): Promise<void> => {
     ListUsersResponse.parse(
       users.map((u) => {
         const formatted = formatUser(u);
-        if (!showAllBankrolls && u.id !== requesterId) formatted.startingBankroll = null;
+        if (!showAllBankrolls && u.id !== requesterId) {
+          formatted.startingBankroll = null;
+          // Consent status is private, like starting bankroll.
+          formatted.includedInBenchmarks = false;
+        }
         return formatted;
       }),
     ),
@@ -434,12 +455,33 @@ router.patch("/users/:id", async (req, res): Promise<void> => {
     return;
   }
   const { startingBankroll, displayName, avatarColor, oddsFormat, includedInBenchmarks, lessonsResultFilter, lessonsQualityFilter, lessonsReasonFilter } = parsed.data;
+  if (includedInBenchmarks === true && isBenchmarkPoolExcluded(req.currentUser)) {
+    res.status(403).json({
+      error: "benchmarking_unavailable",
+      message: "Demo, founder, and test accounts are excluded from benchmarking.",
+    });
+    return;
+  }
+  const benchmarkingStateChanged =
+    includedInBenchmarks !== undefined &&
+    (includedInBenchmarks !== hasBenchmarkConsent(req.currentUser) ||
+      (includedInBenchmarks === false && req.currentUser.includedInBenchmarks));
   const updateValues: Record<string, unknown> = {};
   if (startingBankroll !== undefined) updateValues.startingBankroll = String(startingBankroll);
   if (displayName !== undefined) updateValues.displayName = displayName;
   if (avatarColor !== undefined) updateValues.avatarColor = avatarColor;
   if (oddsFormat !== undefined) updateValues.oddsFormat = oddsFormat;
-  if (includedInBenchmarks !== undefined) updateValues.includedInBenchmarks = includedInBenchmarks;
+  if (includedInBenchmarks !== undefined) {
+    // Consent fields are server-set only. Any client-supplied
+    // benchmarkingConsentAt/Version is stripped by UpdateUserBody and never
+    // read here. Opting in records the current consent-copy version;
+    // opting out clears it so a later scope change forces fresh consent.
+    updateValues.includedInBenchmarks = includedInBenchmarks;
+    updateValues.benchmarkingConsentAt = includedInBenchmarks ? new Date() : null;
+    updateValues.benchmarkingConsentVersion = includedInBenchmarks
+      ? BENCHMARK_CONSENT_VERSION
+      : null;
+  }
   if (lessonsResultFilter !== undefined) updateValues.lessonsResultFilter = lessonsResultFilter;
   if (lessonsQualityFilter !== undefined) updateValues.lessonsQualityFilter = lessonsQualityFilter;
   if (lessonsReasonFilter !== undefined) updateValues.lessonsReasonFilter = lessonsReasonFilter;
@@ -449,11 +491,21 @@ router.patch("/users/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [updated] = await db
-    .update(usersTable)
-    .set(updateValues)
-    .where(eq(usersTable.id, id))
-    .returning();
+  // Consent change and cache invalidation commit together or not at all:
+  // a failed invalidation must never leave stale aggregates servable under
+  // a saved consent change (a same-value retry would not re-invalidate).
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(usersTable)
+      .set(updateValues)
+      .where(eq(usersTable.id, id))
+      .returning();
+    if (row && benchmarkingStateChanged) {
+      await tx.delete(platformStatsTable);
+      await tx.delete(recapNarrativesTable);
+    }
+    return row;
+  });
 
   if (!updated) {
     res.status(404).json({ error: "User not found" });
@@ -487,7 +539,9 @@ function formatUser(u: typeof usersTable.$inferSelect): {
     recapSeenWeek: u.recapSeenWeek,
     isFounder: u.isFounder,
     oddsFormat: u.oddsFormat,
-    includedInBenchmarks: u.includedInBenchmarks,
+    // Effective consent, fail-closed: a legacy true boolean without a
+    // server consent timestamp/version reads as not included.
+    includedInBenchmarks: hasBenchmarkConsent(u) && !isBenchmarkPoolExcluded(u),
     lessonsResultFilter: u.lessonsResultFilter,
     lessonsQualityFilter: u.lessonsQualityFilter,
     lessonsReasonFilter: u.lessonsReasonFilter,

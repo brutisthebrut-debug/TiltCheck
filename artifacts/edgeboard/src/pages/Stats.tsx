@@ -88,14 +88,14 @@ function PeerBenchmarkGrid({
   sampleSize,
 }: {
   benchmarks: PeerBenchmark[]
-  sampleSize: number
+  sampleSize: string | null
 }) {
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {benchmarks.map((b) => {
           const bandCfg = b.band ? BAND_CONFIG[b.band] ?? null : null
-          const pct = b.percentile ?? bandCfg?.pct ?? 50
+          const pct = bandCfg?.pct ?? 50
           const valueStr =
             b.userValue != null
               ? `${b.higherIsBetter && b.userValue > 0 ? "+" : ""}${b.userValue.toFixed(1)}${b.unit}`
@@ -150,9 +150,9 @@ function PeerBenchmarkGrid({
                     <span>{b.higherIsBetter ? "Best" : "Worst"}</span>
                   </div>
                 </div>
-                {b.percentile != null && (
+                {bandCfg && (
                   <p className="text-xs text-muted-foreground">
-                    Better than {b.percentile}% of TiltCheck bettors
+                    {bandCfg.label} of opted-in TiltCheck bettors
                   </p>
                 )}
                 {b.userValue == null && (
@@ -166,7 +166,7 @@ function PeerBenchmarkGrid({
         })}
       </div>
       <p className="text-xs text-muted-foreground text-right">
-        Anonymized · {sampleSize.toLocaleString()} bettors · updated weekly · excludes demo data
+        Anonymized · {sampleSize ?? "25+"} opted-in bettors · bands only · updated weekly · excludes demo, founder, and test data
       </p>
     </div>
   )
@@ -1015,21 +1015,23 @@ export default function Stats() {
             <CardContent className="flex flex-col items-center justify-center py-10 gap-3 text-center">
               <EyeOff className="h-8 w-8 text-muted-foreground/50" />
               <div>
-                <h3 className="font-semibold">You've opted out of benchmarking</h3>
+                <h3 className="font-semibold">Benchmarking is off</h3>
                 <p className="text-muted-foreground text-sm mt-1 max-w-sm">
-                  Turn "Include my data in anonymous benchmarks" back on in Account settings to see how you rank against the field.
+                  {activeUser?.isFounder
+                    ? "Founder accounts are excluded from the anonymous pool and never counted, so no band shows here."
+                    : "Turn on \"Include my data in anonymous benchmarks\" in Account settings to join the anonymous pool and see your band against the field."}
                 </p>
               </div>
             </CardContent>
           </Card>
-        ) : peerBenchmarks.sampleSize < 5 ? (
+        ) : peerBenchmarks.sampleSize == null ? (
           <Card className="border-dashed border-2 border-muted">
             <CardContent className="flex flex-col items-center justify-center py-10 gap-3 text-center">
               <Users className="h-8 w-8 text-muted-foreground/50" />
               <div>
                 <h3 className="font-semibold">Not enough data yet</h3>
                 <p className="text-muted-foreground text-sm mt-1 max-w-sm">
-                  Percentiles are computed once enough bettors have graded plays. Check back soon.
+                  Bands appear only once 25+ bettors have opted in and graded plays. No exact percentiles or counts are shown.
                 </p>
               </div>
             </CardContent>

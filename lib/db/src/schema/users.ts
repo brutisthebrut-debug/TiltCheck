@@ -45,14 +45,21 @@ export const usersTable = pgTable("users", {
   // Every real-user query is scoped to isDemo=false and every demo query to
   // isDemo=true, so the two worlds never mix.
   isDemo: boolean("is_demo").notNull().default(false),
-  // Peer benchmarking opt-out. When false the user's data is excluded from
-  // the platform-wide percentile computation AND they can't see their own
-  // benchmarks (because their sample would be biased — they see the pool
-  // they opted into). Defaults true so new users are included automatically.
-  includedInBenchmarks: boolean("included_in_benchmarks").notNull().default(true),
+  // Peer benchmarking is explicit opt-in. The boolean alone is never
+  // consent: the pool also requires a server-set consent timestamp and the
+  // current consent-copy version. Legacy rows created under the old silent
+  // default are flipped to false at boot; new users start excluded.
+  includedInBenchmarks: boolean("included_in_benchmarks").notNull().default(false),
+  benchmarkingConsentAt: timestamp("benchmarking_consent_at", { withTimezone: true }),
+  benchmarkingConsentVersion: text("benchmarking_consent_version"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });
+export const insertUserSchema = createInsertSchema(usersTable).omit({
+  id: true,
+  createdAt: true,
+  benchmarkingConsentAt: true,
+  benchmarkingConsentVersion: true,
+});
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof usersTable.$inferSelect;

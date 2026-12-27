@@ -41,7 +41,7 @@ export interface User {
   isFounder: boolean;
   /** Preferred odds display format — follows the user across devices */
   oddsFormat: UserOddsFormat;
-  /** Whether this user's data is included in the platform-wide peer benchmark percentile pool. When false the user also cannot view their own benchmarks (opting out removes them from the sample they would be compared against). Defaults true. */
+  /** Effective benchmarking consent: true only when the user opted in with a server-recorded timestamp under the current consent version. Defaults false; legacy default-on rows read false. */
   includedInBenchmarks: boolean;
   /** Saved Lessons-page result filter ("all", "won", "lost", "push") — follows the user across devices */
   lessonsResultFilter: string;
@@ -268,22 +268,6 @@ export interface ActiveChallengeStandings {
   daysRemaining: number;
 }
 
-/**
- * Percentile breakpoints for a single metric across the opted-in population
- */
-export interface PeerBenchmarkBreakpoints {
-  /** 10th percentile (bottom 10% of the population) */
-  p10: number;
-  /** 25th percentile (bottom quartile) */
-  p25: number;
-  /** Median */
-  p50: number;
-  /** 75th percentile (top quartile) */
-  p75: number;
-  /** 90th percentile (top 10%) */
-  p90: number;
-}
-
 export type PeerBenchmarkMetric = typeof PeerBenchmarkMetric[keyof typeof PeerBenchmarkMetric];
 
 
@@ -296,7 +280,7 @@ export const PeerBenchmarkMetric = {
 } as const;
 
 /**
- * The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or sampleSize is too small.
+ * The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or fewer than 25 consented contributors have this metric.
  * @nullable
  */
 export type PeerBenchmarkBand = typeof PeerBenchmarkBand[keyof typeof PeerBenchmarkBand] | null;
@@ -323,16 +307,10 @@ export interface PeerBenchmark {
      */
   userValue: number | null;
   /**
-     * User's estimated percentile rank (0–100); null when userValue is null
-     * @nullable
-     */
-  percentile: number | null;
-  /**
-     * The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or sampleSize is too small.
+     * The quartile band the user falls in. top_10 = top 10%, top_25 = top 25% (but not top 10%), median = middle 50%, bottom_25 = bottom 25% (but not bottom 10%), bottom_10 = bottom 10%. null when userValue is null or fewer than 25 consented contributors have this metric.
      * @nullable
      */
   band: PeerBenchmarkBand;
-  breakpoints: PeerBenchmarkBreakpoints;
   /** Display unit for values (e.g. "%" or "") */
   unit: string;
   /** Whether a higher value is better for this metric (false for tilt_frequency) */
@@ -343,12 +321,15 @@ export interface PeerBenchmark {
  * Peer benchmark response — the user's metrics versus the anonymized population
  */
 export interface PeerBenchmarks {
-  /** True when the user has opted out of benchmarking — benchmarks array will be empty */
+  /** True when the user has not consented to benchmarking — benchmarks array will be empty */
   optedOut: boolean;
-  /** Number of users whose data was used to compute the percentile breakpoints */
-  sampleSize: number;
   /**
-     * ISO timestamp of the last percentile computation; null before the first computation
+     * Bucketed pool size only; exact contributor counts are never returned. Null below the 25-contributor floor.
+     * @nullable
+     */
+  sampleSize: '25+' | null;
+  /**
+     * ISO timestamp of the last pool computation; null before the first computation
      * @nullable
      */
   computedAt: string | null;
@@ -464,7 +445,7 @@ export interface UpdateUserInput {
   avatarColor?: string;
   /** Preferred odds display format — follows the user across devices */
   oddsFormat?: UpdateUserInputOddsFormat;
-  /** Include my data in anonymous peer benchmarks (opt-out) */
+  /** Explicit opt-in to in-product anonymous benchmarking. Consent timestamp and version are server-set; client-supplied consent fields are ignored. */
   includedInBenchmarks?: boolean;
   /** Saved Lessons-page result filter — follows the user across devices */
   lessonsResultFilter?: UpdateUserInputLessonsResultFilter;
@@ -1106,7 +1087,7 @@ export interface LeakProfile {
   /** True while the one-time "trend flipped" celebration is available: the reported leak's trend reads non-negative and the user has not yet seen the celebratory card. Reading this endpoint never consumes the celebration — clients that render the card must POST /users/me/leak-celebration-seen, after which responses return false and the celebration never repeats. */
   trendFlip: boolean;
   /**
-     * Where this bettor's ROI sits against the anonymous peer pool — one of top_10, top_25, median, bottom_25, bottom_10. Null when the bettor opted out of benchmarks, the peer pool is too small (under 5 contributors), or the bettor has no computable ROI yet.
+     * Where this bettor's ROI sits against the anonymous peer pool — one of top_10, top_25, median, bottom_25, bottom_10. Null when the bettor has not consented to benchmarking, the peer pool is below 25 consented contributors, or no computable ROI yet.
      * @nullable
      */
   roiBand: string | null;
