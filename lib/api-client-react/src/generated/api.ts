@@ -4747,8 +4747,8 @@ export const getGetStatsPeerBenchmarksUrl = () => {
 }
 
 /**
- * Pro-only. Returns the signed-in bettor's key metrics (ROI, win rate, calibration, post-mortem rate, tilt frequency) compared against pre-computed platform-wide percentile breakpoints. Percentiles are computed weekly across all opted-in, non-demo users with ≥10 settled plays. The bettor's percentile band is computed server-side — raw per-user data is never exposed. Returns `opted_out: true` when the user has disabled benchmarking on their account.
- * @summary Get the bettor's metrics ranked against anonymized platform-wide percentiles (Pro)
+ * Pro-only, contribute-to-see. Explicit opt-in pool, 25-contributor floor per metric, bands only. Returns optedOut true when the bettor has not consented.
+ * @summary Get the bettor's metric bands against the anonymous opted-in pool (Pro)
  */
 export const getStatsPeerBenchmarks = async ( options?: RequestInit): Promise<PeerBenchmarks> => {
 
@@ -4795,7 +4795,7 @@ export type GetStatsPeerBenchmarksQueryError = ErrorType<void>
 
 
 /**
- * @summary Get the bettor's metrics ranked against anonymized platform-wide percentiles (Pro)
+ * @summary Get the bettor's metric bands against the anonymous opted-in pool (Pro)
  */
 
 export function useGetStatsPeerBenchmarks<TData = Awaited<ReturnType<typeof getStatsPeerBenchmarks>>, TError = ErrorType<void>>(
