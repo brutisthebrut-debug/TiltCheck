@@ -5,7 +5,11 @@ services:
     region: ohio
     plan: free
     buildCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm install --frozen-lockfile && pnpm run build
-    startCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm --filter @workspace/db run push && node --enable-source-maps ./artifacts/api-server/dist/index.mjs
+    # Startup schema step must be noninteractive: drizzle-kit push can demand
+    # a TTY prompt Render cannot answer, which left live DB columns missing
+    # while new code queried them (demo HTTP 500, Dec 27, 2026). The
+    # ensure-schema script is additive-only and fails closed.
+    startCommand: corepack enable && corepack prepare pnpm@10.34.5 --activate && pnpm --filter @workspace/db run ensure-schema && node --enable-source-maps ./artifacts/api-server/dist/index.mjs
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass
     envVars:
