@@ -6,6 +6,7 @@ import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import router from "./routes";
 import { logger, httpLogSerializers } from "./lib/logger";
+import { healthPayload } from "./lib/health";
 
 const app: Express = express();
 
@@ -54,7 +55,7 @@ app.use(express.urlencoded({ extended: true }));
 // Keep this before auth middleware so a missing/misconfigured auth provider
 // cannot make the process appear dead to the host.
 app.get("/healthz", (_req, res) => {
-  res.status(200).json({ status: "ok", service: "tiltcheck-api" });
+  res.status(200).json(healthPayload());
 });
 
 // Standard Clerk configuration. @clerk/express reads CLERK_PUBLISHABLE_KEY and

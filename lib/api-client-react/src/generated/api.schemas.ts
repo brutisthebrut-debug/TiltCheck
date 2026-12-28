@@ -7,6 +7,9 @@
  */
 export interface HealthStatus {
   status: string;
+  service?: string;
+  /** Deployed git commit when the host provides it, else unknown. Lets a live retest prove which build is serving. */
+  commit?: string;
 }
 
 /**

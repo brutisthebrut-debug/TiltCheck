@@ -2056,6 +2056,11 @@ components:
       properties:
         status:
           type: string
+        service:
+          type: string
+        commit:
+          type: string
+          description: Deployed git commit when the host provides it, else unknown. Lets a live retest prove which build is serving.
       required: [status]
 
     User:
