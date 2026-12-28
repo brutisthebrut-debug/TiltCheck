@@ -47,6 +47,8 @@ function pendingParlay() {
 }
 
 vi.mock("@workspace/api-client-react", () => ({
+  useAddBetCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAddParlayCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGetParlay: () => ({ data: pendingParlay(), isLoading: false, isError: false, refetch: vi.fn(), isRefetching: false }),
   useSettleParlay: () => ({ mutate: mockSettleMutate, isPending: false, isError: false, error: null }),
   useUnsettleParlay: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
