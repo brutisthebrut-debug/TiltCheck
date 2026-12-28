@@ -80,7 +80,7 @@ export default function Recap() {
   const personalProfit = p?.profit
   const personalRoi = p?.roi
   const leakAmount = p?.leak?.amount
-        const quietWeek = p != null && p.loggedCount === 0 && p.settledCount === 0
+        const quietWeek = p != null && p.loggedCount === 0 && p.settledCount === 0 && p.passCount === 0
   const units = p && p.settledCount > 0 && p.totalWagered != null && p.totalWagered > 0 && p.profit != null
     ? p.profit / (p.totalWagered / p.settledCount)
     : 0
@@ -179,6 +179,9 @@ export default function Recap() {
                 )}
               </div>
               <p className="text-sm font-medium text-foreground/90">{recordLine}</p>
+              <p className="text-xs text-muted-foreground" data-testid="text-recap-pass-counts">
+                {p!.passCount} considered pass{p!.passCount === 1 ? "" : "es"} counted · n={p!.sampleN} decisions ({p!.settledCount} settled + {p!.passCount} passes). A pass counts the same as a play.
+              </p>
             </CardContent>
           </Card>
 
@@ -340,7 +343,7 @@ export default function Recap() {
             <h2 className="text-xl font-semibold tracking-tight">The Crew</h2>
           </div>
 
-          {!recap.crew.winner && !recap.crew.biggestUpset && !recap.crew.worstBeat ? (
+          {!recap.crew.winner && !recap.crew.biggestUpset && !recap.crew.worstBeat && !recap.crew.bestPass ? (
             <Card className="border-dashed border-2 border-muted" data-testid="card-recap-crew-empty">
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
                 Nobody graded anything this week. A rare outbreak of discipline.
@@ -363,6 +366,18 @@ export default function Recap() {
                         {recap.crew.winner.wins}-{recap.crew.winner.losses} over 28 days · crown needs 3+ settled, graded on process, not profit
                       </div>
                     </div>
+                  </CardContent>
+                </Card>
+              )}
+              {recap.crew.bestPass && (
+                <Card data-testid="card-recap-best-pass" className="border-primary/30 bg-primary/5">
+                  <CardContent className="p-4">
+                    <p className="text-sm font-semibold">
+                      Best Pass: {recap.crew.bestPass.userName} locked a pass on {recap.crew.bestPass.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {recap.crew.passCount} crew pass{recap.crew.passCount === 1 ? "" : "es"} counted this week · graded on process, not picks · amounts hidden
+                    </p>
                   </CardContent>
                 </Card>
               )}

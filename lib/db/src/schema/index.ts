@@ -1,5 +1,6 @@
 export * from "./users";
 export * from "./bets";
+export * from "./passes";
 export * from "./parlays";
 export * from "./transactions";
 export * from "./badges";

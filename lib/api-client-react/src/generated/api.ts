@@ -30,6 +30,9 @@ import type {
   BetInput,
   BetSettlement,
   BetUpdate,
+  ConsideredPass,
+  ConsideredPassInput,
+  PassShareInput,
   BillingCheckout,
   BillingCheckoutInput,
   BillingStatus,
@@ -67,6 +70,7 @@ import type {
   LeakProfile,
   LessonsResponse,
   ListBetsParams,
+  ListPassesParams,
   ListParlaysParams,
   ListTransactionsParams,
   MemberComparison,
@@ -2425,6 +2429,305 @@ export const useUnsettleBet = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUnsettleBetMutationOptions(options));
+    }
+
+export const getListPassesUrl = (params?: ListPassesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/passes?${stringifiedParams}` : `/api/passes`
+}
+
+/**
+ * Crew-scoped pass receipts, newest first. A pass counts as a decision with the same status as a play.
+ * @summary List considered pass receipts
+ */
+export const listPasses = async (params?: ListPassesParams, options?: RequestInit): Promise<ConsideredPass[]> => {
+
+  return customFetch<ConsideredPass[]>(getListPassesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPassesQueryKey = (params?: ListPassesParams,) => {
+    return [
+    `/api/passes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPassesQueryOptions = <TData = Awaited<ReturnType<typeof listPasses>>, TError = ErrorType<unknown>>(params?: ListPassesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPasses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPassesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPasses>>> = ({ signal }) => listPasses(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPasses>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPassesQueryResult = NonNullable<Awaited<ReturnType<typeof listPasses>>>
+export type ListPassesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List considered pass receipts
+ */
+
+export function useListPasses<TData = Awaited<ReturnType<typeof listPasses>>, TError = ErrorType<unknown>>(
+ params?: ListPassesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPasses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPassesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePassUrl = () => {
+
+
+
+  return `/api/passes`
+}
+
+/**
+ * The considered bet must be real and the event still in the future. Immutable once locked; no settle or outcome.
+ * @summary Lock a considered pass before the event starts
+ */
+export const createPass = async (consideredPassInput: ConsideredPassInput, options?: RequestInit): Promise<ConsideredPass> => {
+
+  return customFetch<ConsideredPass>(getCreatePassUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(consideredPassInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePassMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPass>>, TError,{data: BodyType<ConsideredPassInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPass>>, TError,{data: BodyType<ConsideredPassInput>}, TContext> => {
+
+const mutationKey = ['createPass'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPass>>, {data: BodyType<ConsideredPassInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPass(data,requestOptions)
+        }
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePassMutationResult = NonNullable<Awaited<ReturnType<typeof createPass>>>
+    export type CreatePassMutationBody = BodyType<ConsideredPassInput>
+    export type CreatePassMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Lock a considered pass before the event starts
+ */
+export const useCreatePass = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPass>>, TError,{data: BodyType<ConsideredPassInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPass>>,
+        TError,
+        {data: BodyType<ConsideredPassInput>},
+        TContext
+      > => {
+      return useMutation(getCreatePassMutationOptions(options));
+    }
+
+export const getGetPassUrl = (id: number,) => {
+
+
+
+  return `/api/passes/${id}`
+}
+
+/**
+ * @summary Get a single considered pass
+ */
+export const getPass = async (id: number, options?: RequestInit): Promise<ConsideredPass> => {
+
+  return customFetch<ConsideredPass>(getGetPassUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPassQueryKey = (id: number,) => {
+    return [
+    `/api/passes/${id}`
+    ] as const;
+    }
+
+
+export const getGetPassQueryOptions = <TData = Awaited<ReturnType<typeof getPass>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPass>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPassQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPass>>> = ({ signal }) => getPass(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPass>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPassQueryResult = NonNullable<Awaited<ReturnType<typeof getPass>>>
+export type GetPassQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get a single considered pass
+ */
+
+export function useGetPass<TData = Awaited<ReturnType<typeof getPass>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPass>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPassQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSharePassUrl = (id: number,) => {
+
+
+
+  return `/api/passes/${id}/share`
+}
+
+/**
+ * @summary Share or unshare your own pass rationale with the crew
+ */
+export const sharePass = async (id: number,
+    passShareInput: PassShareInput, options?: RequestInit): Promise<ConsideredPass> => {
+
+  return customFetch<ConsideredPass>(getSharePassUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(passShareInput)
+  }
+);}
+
+
+
+
+
+export const getSharePassMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sharePass>>, TError,{id: number;data: BodyType<PassShareInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sharePass>>, TError,{id: number;data: BodyType<PassShareInput>}, TContext> => {
+
+const mutationKey = ['sharePass'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sharePass>>, {id: number;data: BodyType<PassShareInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sharePass(id,data,requestOptions)
+        }
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SharePassMutationResult = NonNullable<Awaited<ReturnType<typeof sharePass>>>
+    export type SharePassMutationBody = BodyType<PassShareInput>
+    export type SharePassMutationError = ErrorType<void>
+
+    /**
+ * @summary Share or unshare your own pass rationale with the crew
+ */
+export const useSharePass = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sharePass>>, TError,{id: number;data: BodyType<PassShareInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sharePass>>,
+        TError,
+        {id: number;data: BodyType<PassShareInput>},
+        TContext
+      > => {
+      return useMutation(getSharePassMutationOptions(options));
     }
 
 export const getListParlaysUrl = (params?: ListParlaysParams,) => {

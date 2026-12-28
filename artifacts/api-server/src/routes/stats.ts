@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, desc, and, inArray, gte, sql, lte } from "drizzle-orm";
-import { db, betsTable, parlaysTable, usersTable, transactionsTable, recapNarrativesTable, crewChallengesTable, crewMembersTable } from "@workspace/db";
+import { db, betsTable, parlaysTable, usersTable, transactionsTable, recapNarrativesTable, crewChallengesTable, crewMembersTable, consideredPassesTable } from "@workspace/db";
 import { buildPeerBenchmarks, getRoiBand, hasBenchmarkConsent, isBenchmarkPoolExcluded } from "../lib/peerBenchmarks";
 import { metricLabel, formatMetricValue, isLegacyChallengeMetric, type ChallengeMetric } from "../lib/challengeStandings";
 import {
@@ -1054,17 +1054,19 @@ router.get("/stats/recap", requireProfile, async (req, res): Promise<void> => {
   // Crew highlights only ever cover the viewer's active crew: the demo recap
   // talks about the demo crew, real recaps never mention demo bettors or
   // members of other crews.
-  const [crewUsers, allBets, allParlays] = await Promise.all([
+  const [crewUsers, allBets, allParlays, allPasses] = await Promise.all([
     getSocialUsers(req),
     db.select().from(betsTable),
     db.select().from(parlaysTable),
+    db.select().from(consideredPassesTable),
   ]);
   const users = crewUsers.map((u) => ({ id: u.id, displayName: u.displayName }));
   const scopedIds = new Set(users.map((u) => u.id));
   const bets = allBets.filter((b) => scopedIds.has(b.userId));
   const parlays = allParlays.filter((p) => scopedIds.has(p.userId));
+  const passes = allPasses.filter((p) => scopedIds.has(p.userId));
 
-  res.json(redactWeeklyRecapForViewer(computeWeeklyRecap({ users, bets, parlays, userId, weekStart }), req.currentUser!.id));
+  res.json(redactWeeklyRecapForViewer(computeWeeklyRecap({ users, bets, parlays, passes, userId, weekStart }), req.currentUser!.id));
 });
 
 // GET /stats/recap/narrative — AI-narrated review of one bettor-week.

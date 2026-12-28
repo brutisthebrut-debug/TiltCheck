@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, inArray } from "drizzle-orm";
-import { db, betsTable, parlaysTable, userBadgesTable } from "@workspace/db";
+import { db, betsTable, parlaysTable, userBadgesTable, consideredPassesTable } from "@workspace/db";
 import { GetWorkspaceLeaderboardQueryParams, CompareWorkspaceMembersQueryParams } from "@workspace/api-zod";
 import { isValidAmericanOdds } from "../lib/odds";
 import { BADGE_DEFINITIONS } from "../lib/badges";
@@ -158,6 +158,11 @@ router.get("/workspace/compare", requireProfile, async (req, res): Promise<void>
           .where(eq(parlaysTable.userId, user.id))
       ).filter((p) => isValidAmericanOdds(p.odds));
 
+      const passRows = await db
+        .select({ createdAt: consideredPassesTable.createdAt })
+        .from(consideredPassesTable)
+        .where(eq(consideredPassesTable.userId, user.id));
+      const passCount = passRows.filter((p) => inWindow(p.createdAt)).length;
       const settledBets = allBets.filter((b) => SETTLED.includes(b.status) && inWindow(b.settledAt));
       const settledParlays = allParlays.filter((p) => SETTLED.includes(p.status) && inWindow(p.settledAt));
       const settled = [...settledBets, ...settledParlays];
@@ -185,6 +190,9 @@ router.get("/workspace/compare", requireProfile, async (req, res): Promise<void>
         userName: user.displayName,
         avatarColor: user.avatarColor,
         totalBets: allBets.length + allParlays.length,
+        passCount,
+        decisionCount: settled.length + passCount,
+        sampleN: settled.length + passCount,
         wins,
         losses,
         winRate,
@@ -202,7 +210,9 @@ router.get("/workspace/compare", requireProfile, async (req, res): Promise<void>
 });
 
 // GET /workspace/leaderboard — crew ranked by process over a window.
-// Settled plays only decide the ranking; pending plays surface as inPlayCount.
+// Settled plays decide calibration; considered passes count as decisions
+// beside them (passCount / decisionCount / sampleN). Pending plays
+// surface as inPlayCount. Crown still needs 3+ settled plays.
 // Dead-zone-odds rows are excluded exactly like the stats endpoints do.
 router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<void> => {
   const sortError = crewSortError(req.query as Record<string, unknown>);
@@ -241,6 +251,18 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
             .from(parlaysTable)
             .where(inArray(parlaysTable.userId, scopedIds))
         ).filter((p) => isValidAmericanOdds(p.odds));
+  // Pass receipts in scope: counts only, never rationale or amounts
+  // (amounts do not exist on a pass).
+  const allPasses =
+    scopedIds.length === 0
+      ? []
+      : await db
+          .select({
+            userId: consideredPassesTable.userId,
+            createdAt: consideredPassesTable.createdAt,
+          })
+          .from(consideredPassesTable)
+          .where(inArray(consideredPassesTable.userId, scopedIds));
 
   // Badge chips: up to 3 most recently earned per member (persisted awards
   // only — awarding itself happens on the badge-case endpoint).
@@ -298,6 +320,10 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
     const losses = settled.filter((i) => i.status === "lost").length;
     const pushes = settled.filter((i) => i.status === "push").length;
 
+    const passCount = allPasses.filter(
+      (p) => p.userId === user.id && inWindow(p.createdAt),
+    ).length;
+
     const inPlayCount =
       bets.filter((b) => b.status === "pending").length +
       parlays.filter((p) => p.status === "pending").length;
@@ -333,6 +359,9 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
       losses,
       pushes,
       settledCount: settled.length,
+      passCount,
+      decisionCount: settled.length + passCount,
+      sampleN: settled.length + passCount,
       profit: null,
       totalWagered: null,
       roi: null,
@@ -349,14 +378,14 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
   // Rank by process only: calibration, review discipline, sound rate,
   // then settled sample. Profit ordering is retired, including in demo.
   rows.sort((a, b) => {
-    if ((a.settledCount > 0) !== (b.settledCount > 0)) return a.settledCount > 0 ? -1 : 1;
+    if ((a.decisionCount > 0) !== (b.decisionCount > 0)) return a.decisionCount > 0 ? -1 : 1;
     const cal = (r: typeof a) => r.calibrationScore ?? -1;
     const pm = (r: typeof a) => r.postmortemRate ?? -1;
     const sr = (r: typeof a) => r.soundRate ?? -1;
     if (cal(a) !== cal(b)) return cal(b) - cal(a);
     if (pm(a) !== pm(b)) return pm(b) - pm(a);
     if (sr(a) !== sr(b)) return sr(b) - sr(a);
-    return b.settledCount - a.settledCount;
+    return b.decisionCount - a.decisionCount;
   });
 
   res.json(rows.map((row, i) => ({
