@@ -48,6 +48,9 @@ function makePersonal(overrides: Partial<WeeklyRecapPersonal> = {}): WeeklyRecap
     userId: 1,
     loggedCount: 3,
     settledCount: 2,
+    passCount: 0,
+    decisionCount: 2,
+    sampleN: 2,
     wins: 1,
     losses: 1,
     pushes: 0,
@@ -66,7 +69,7 @@ function makeRecap(personal: Partial<WeeklyRecapPersonal> = {}): WeeklyRecap {
     weekStart: "2026-07-06",
     weekEnd: "2026-07-12",
     personal: makePersonal(personal),
-    crew: { winner: null, biggestUpset: null, worstBeat: null },
+    crew: { passCount: 0, bestPass: null, winner: null, biggestUpset: null, worstBeat: null },
   }
 }
 
