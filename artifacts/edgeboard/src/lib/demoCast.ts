@@ -12,7 +12,14 @@ export const DEMO_CAST_BANNER =
 
 export const DEMO_CAST_CLASS = "is_test_demo" as const
 
-export type DemoCastWeekCounts = {
+export type DemoCastLabel = {
+  classLabel: typeof DEMO_CAST_CLASS
+  isTest: true
+  isDemo: true
+  amount: null
+}
+
+export type DemoCastWeekCounts = DemoCastLabel & {
   week: number
   plays: number
   passes: number
@@ -22,7 +29,7 @@ export type DemoCastWeekCounts = {
   reviewed: number
 }
 
-export type DemoCastMember = {
+export type DemoCastMember = DemoCastLabel & {
   id: string
   name: string
   method: string
@@ -31,7 +38,7 @@ export type DemoCastMember = {
   weeks: DemoCastWeekCounts[]
 }
 
-export type DemoCastReceipt = {
+export type DemoCastReceipt = (DemoCastLabel & {
   slot: "Sharpest Read" | "Sound Loss" | "Honest Flawed" | "Best Pass"
   id: string
   week: number
@@ -44,9 +51,9 @@ export type DemoCastReceipt = {
   gradeScore: number
   reviewed: boolean
   rationale: string | null
-} | null
+}) | null
 
-export type DemoCastPassReceipt = {
+export type DemoCastPassReceipt = DemoCastLabel & {
   id: string
   week: number
   castId: string
@@ -56,7 +63,7 @@ export type DemoCastPassReceipt = {
   estimate: number | null
 }
 
-export type DemoCastWeek = {
+export type DemoCastWeek = DemoCastLabel & {
   week: number
   plays: number
   passes: number
@@ -65,7 +72,14 @@ export type DemoCastWeek = {
   changedMindCount: number
 }
 
-type DemoCastFixture = { cast: DemoCastMember[]; weeks: DemoCastWeek[] }
+type Raw<T> = Omit<T, keyof DemoCastLabel>
+type DemoCastFixture = {
+  cast: (Raw<DemoCastMember> & { weeks: Raw<DemoCastWeekCounts>[] })[]
+  weeks: (Raw<DemoCastWeek> & {
+    receipts: (Raw<NonNullable<DemoCastReceipt>> | null)[]
+    passReceipts: Raw<DemoCastPassReceipt>[]
+  })[]
+}
 
 const fixture: DemoCastFixture = {
  "cast": [
@@ -1652,30 +1666,26 @@ const fixture: DemoCastFixture = {
  ]
 }
 
-export const DEMO_CAST: (DemoCastMember & {
-  classLabel: typeof DEMO_CAST_CLASS
-  isTest: true
-  isDemo: true
-  amount: null
-})[] = fixture.cast.map((member) => ({
-  ...member,
+const label = (): DemoCastLabel => ({
   classLabel: DEMO_CAST_CLASS,
-  isTest: true as const,
-  isDemo: true as const,
+  isTest: true,
+  isDemo: true,
   amount: null,
+})
+
+export const DEMO_CAST: DemoCastMember[] = fixture.cast.map((member) => ({
+  ...member,
+  ...label(),
+  weeks: member.weeks.map((row) => ({ ...row, ...label() })),
 }))
 
-export const DEMO_CAST_WEEKS: (DemoCastWeek & {
-  classLabel: typeof DEMO_CAST_CLASS
-  isTest: true
-  isDemo: true
-  amount: null
-})[] = fixture.weeks.map((week) => ({
+export const DEMO_CAST_WEEKS: DemoCastWeek[] = fixture.weeks.map((week) => ({
   ...week,
-  classLabel: DEMO_CAST_CLASS,
-  isTest: true as const,
-  isDemo: true as const,
-  amount: null,
+  ...label(),
+  receipts: week.receipts.map((receipt) =>
+    receipt === null ? null : { ...receipt, ...label() },
+  ),
+  passReceipts: week.passReceipts.map((receipt) => ({ ...receipt, ...label() })),
 }))
 
 /** Fixed process reaction tokens. No free text, no amounts, no profit jabs. */

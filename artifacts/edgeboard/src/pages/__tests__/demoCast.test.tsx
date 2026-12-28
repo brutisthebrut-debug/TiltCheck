@@ -37,12 +37,24 @@ describe("demo cast fixture labels and exclusion", () => {
       expect(member.amount).toBeNull()
       expect(member.name.startsWith("TEST ")).toBe(true)
       expect(member.weeks).toHaveLength(8)
+      for (const row of member.weeks) {
+        expect(row.classLabel).toBe(DEMO_CAST_CLASS)
+        expect(row.amount).toBeNull()
+        expect(countsTowardRealTotals(row)).toBe(false)
+      }
     }
     for (const week of DEMO_CAST_WEEKS) {
       expect(week.classLabel).toBe(DEMO_CAST_CLASS)
       expect(week.isTest).toBe(true)
       expect(week.isDemo).toBe(true)
       expect(week.amount).toBeNull()
+      for (const receipt of [...week.receipts.filter(Boolean), ...week.passReceipts]) {
+        expect(receipt!.classLabel).toBe(DEMO_CAST_CLASS)
+        expect(receipt!.isTest).toBe(true)
+        expect(receipt!.isDemo).toBe(true)
+        expect(receipt!.amount).toBeNull()
+        expect(countsTowardRealTotals(receipt!)).toBe(false)
+      }
     }
   })
 
