@@ -1,7 +1,7 @@
 /**
  * CrewChallengeSection — crew challenge creation, active banner, and history.
  *
- * Owners can start a 7-day challenge from a metric-picker modal. The active
+ * Owners can start a 14-day challenge from a metric-picker modal. The active
  * banner shows live standings with days remaining. Past challenges show the
  * winner. Free crews get all challenge features; Pro unlocks historical detail.
  */
@@ -66,7 +66,7 @@ function ActiveChallengeBanner({ crewId, isOwner }: { crewId: number; isOwner: b
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListCrewChallengesQueryKey(crewId) })
         queryClient.invalidateQueries({ queryKey: getGetActiveChallengeStandingsQueryKey(crewId) })
-        toast({ title: "Challenge cancelled", description: "The challenge has been scrapped — no winner recorded." })
+        toast({ title: "Challenge cancelled", description: "The challenge has been scrapped — no winner recorded. Rematch cooldown: two full days before the next one can start." })
       },
     },
   })
@@ -117,14 +117,23 @@ function ActiveChallengeBanner({ crewId, isOwner }: { crewId: number; isOwner: b
         </div>
       </CardHeader>
       <CardContent className="space-y-1.5">
-        {(standings as ChallengeStanding[]).map((s) => (
+        {(() => {
+          const rows = standings as ChallengeStanding[]
+          const top = rows.find((r) => r.rank === 1)
+          const processMetric = challenge.metric === "calibration" || challenge.metric === "postmortem_rate"
+          const tied =
+            top != null &&
+            rows.some((r) => r.userId !== top.userId && r.value === top.value && r.settledCount >= 3)
+          const crowned =
+            processMetric && top != null && top.value != null && top.settledCount >= 3 && !tied
+          return rows.map((s) => (
           <div
             key={s.userId}
-            className={`flex items-center gap-3 rounded-md px-3 py-2 ${s.rank === 1 ? "bg-primary/15 border border-primary/30" : "bg-muted/20"}`}
+            className={`flex items-center gap-3 rounded-md px-3 py-2 ${crowned && s.rank === 1 ? "bg-primary/15 border border-primary/30" : "bg-muted/20"}`}
             data-testid={`row-standing-${s.userId}`}
           >
             <span className="w-5 text-center font-mono text-xs font-bold text-muted-foreground shrink-0">
-              {s.rank === 1 ? <Crown className="h-4 w-4 text-yellow-500 inline" /> : s.rank}
+              {crowned && s.rank === 1 ? <Crown className="h-4 w-4 text-yellow-500 inline" /> : s.rank}
             </span>
             <span
               className="h-7 w-7 shrink-0 rounded-full flex items-center justify-center text-xs font-bold text-white"
@@ -133,14 +142,15 @@ function ActiveChallengeBanner({ crewId, isOwner }: { crewId: number; isOwner: b
               {s.userName.charAt(0).toUpperCase()}
             </span>
             <span className="flex-1 text-sm font-medium truncate">{s.userName}</span>
-            <span className={`font-mono text-sm font-bold shrink-0 ${s.rank === 1 && s.value != null ? "text-primary" : ""}`}>
+            <span className={`font-mono text-sm font-bold shrink-0 ${crowned && s.rank === 1 && s.value != null ? "text-primary" : ""}`}>
               {formatValue(challenge.metric, s.value)}
             </span>
             <span className="text-[10px] text-muted-foreground shrink-0 w-12 text-right">
               {s.settledCount} settled
             </span>
           </div>
-        ))}
+          ))
+        })()}
         {standings.length === 0 && (
           <div className="text-sm text-muted-foreground text-center py-6 border border-dashed rounded-md">
             No settled plays in the challenge window yet.
@@ -174,8 +184,10 @@ function ChallengeHistory({ challenges }: { challenges: CrewChallengeWithResult[
                 <div className="text-sm font-bold">{c.winnerName}</div>
                 <div className="text-xs text-muted-foreground font-mono">{formatValue(c.metric, c.winnerValue)}</div>
               </div>
+            ) : c.closedAt != null && c.closedAt.slice(0, 10) <= c.endDate ? (
+              <div className="text-xs text-muted-foreground">Cancelled</div>
             ) : (
-              <div className="text-xs text-muted-foreground">No winner</div>
+              <div className="text-xs text-muted-foreground">No crown</div>
             )}
           </div>
         </div>
@@ -238,7 +250,7 @@ function CreateChallengeModal({
         <DialogHeader>
           <DialogTitle>Start a crew challenge</DialogTitle>
           <DialogDescription>
-            7-day competition. One metric, one winner. Everyone sees the standings live.
+            14-day competition, two weekends. One metric, one winner, crown needs 3+ settled plays. Everyone sees the standings live.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
@@ -354,7 +366,7 @@ export function CrewChallengeSection({ crewId, isOwner }: CrewChallengeSectionPr
             <Swords className="h-8 w-8 text-muted-foreground" />
             <div>
               <div className="text-sm font-semibold">No challenges yet</div>
-              <div className="text-xs text-muted-foreground mt-1">The crew owner can start a 7-day competition from here.</div>
+              <div className="text-xs text-muted-foreground mt-1">The crew owner can start a 14-day competition from here. Two weekends, then two full days off before any rematch.</div>
             </div>
           </CardContent>
         </Card>

@@ -5,10 +5,11 @@
  * settled bets/parlays whose settledAt falls within the challenge window
  * (inclusive on both day boundaries, interpreted as midnight UTC).
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, betsTable, parlaysTable, usersTable, crewChallengesTable } from "@workspace/db";
 import { isValidAmericanOdds } from "./odds";
 import { computeDecisionQuality } from "../routes/workspace";
+import { crownEligible } from "./crewOrdering";
 
 export type ChallengeMetric = "roi" | "win_rate" | "calibration" | "postmortem_rate";
 
@@ -185,7 +186,13 @@ export async function computeChallengeStandings(
     };
   });
 
-  // Rank: higher value wins; null sinks to the bottom; ties broken by settledCount
+  // Legacy roi/win_rate ordering would leak the hidden value by rank even
+  // with the number nulled, so legacy rows order neutrally: settled count,
+  // then name. Process metrics rank by value; null sinks; ties by sample.
+  if (isLegacyChallengeMetric(metric)) {
+    rows.sort((a, b) => b.settledCount - a.settledCount || a.userName.localeCompare(b.userName));
+    return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+  }
   rows.sort((a, b) => {
     if (a.value == null && b.value == null) return b.settledCount - a.settledCount;
     if (a.value == null) return 1;
@@ -225,16 +232,31 @@ export async function maybeCloseChallenge(
   if (!challengeEnded) return { justClosed: false, winnerId: null, winnerValue: null };
 
   const standings = await computeChallengeStandings(challenge, memberIds);
-  const winner = standings.find((s) => s.rank === 1 && s.value != null);
+  // No crown on a tiny sample, and legacy amount metrics crown nobody:
+  // naming a winner would leak the hidden ordering the values hide.
+  const top = standings.find((s) => s.rank === 1 && s.value != null);
+  const tied =
+    top != null &&
+    standings.some(
+      (s) => s.userId !== top.userId && s.value === top.value && crownEligible(s.settledCount),
+    );
+  const winner =
+    top != null && !tied && crownEligible(top.settledCount) && !isLegacyChallengeMetric(challenge.metric)
+      ? top
+      : undefined;
 
-  await db
+  // Conditional seal: a cancel landing first wins. A stale caller must
+  // never resurrect a cancelled challenge with a winner.
+  const [sealed] = await db
     .update(crewChallengesTable)
     .set({
       winnerId: winner?.userId ?? null,
       winnerValue: winner?.value ?? null,
       closedAt: now,
     })
-    .where(eq(crewChallengesTable.id, challenge.id));
+    .where(and(eq(crewChallengesTable.id, challenge.id), isNull(crewChallengesTable.closedAt)))
+    .returning({ id: crewChallengesTable.id });
+  if (!sealed) return { justClosed: false, winnerId: null, winnerValue: null };
 
   return { justClosed: true, winnerId: winner?.userId ?? null, winnerValue: winner?.value ?? null };
 }

@@ -321,6 +321,11 @@ export default function BetDetail() {
                 The Why
                 {isSettled && <Lock className="h-3 w-3 text-muted-foreground/50" />}
               </div>
+              {(bet.correctionCount ?? 0) > 0 && (
+                <p className="text-xs text-muted-foreground" data-testid="text-correction-count">
+                  {bet.correctionCount} append-only correction{bet.correctionCount === 1 ? "" : "s"} on record. Original why stands; correction text is owner-only.
+                </p>
+              )}
               {bet.rationale ? (
                 <p className="text-sm leading-relaxed whitespace-pre-wrap bg-primary/5 border-primary/20 p-3 rounded border">
                   {bet.rationale}
@@ -440,13 +445,20 @@ export default function BetDetail() {
 
         {/* Delete — owner only. Settled bets moved money, so the confirm
             dialog spells out exactly what the reversal does to the balance. */}
-        {isOwner && (
+        {isOwner && (isSettled || bet.firstSettledAt || (bet.correctionCount ?? 0) > 0) && (
+          <Card className="border-border/60 bg-card h-fit md:col-span-3">
+            <CardContent className="pt-6">
+              <p className="text-xs text-muted-foreground" data-testid="text-ever-settled-locked">
+                This bet has settled once, so it stays on your tape permanently. Reopening fixes the result only; it cannot unlock the pick, odds, stake, or why, and delete-and-re-log is closed. Corrections are append-only notes.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+        {isOwner && !isSettled && !bet.firstSettledAt && (bet.correctionCount ?? 0) === 0 && (
           <Card className="border-destructive/20 bg-card h-fit md:col-span-3">
             <CardContent className="pt-6 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
               <p className="text-xs text-muted-foreground">
-                {isSettled
-                  ? 'Deleting a settled bet also reverses its bankroll impact with a correction entry.'
-                  : 'This bet is still pending — no money has moved, so deleting it leaves your bankroll untouched.'}
+                This bet has never settled — no money has moved, so deleting it leaves your bankroll untouched.
               </p>
               <Button
                 variant="outline"

@@ -1,5 +1,6 @@
 import { isValidAmericanOdds } from "./odds";
 import { addDays } from "@workspace/weeks";
+import { CROWN_WINDOW_DAYS, crownEligible } from "./crewOrdering";
 
 // Week math (UTC, Monday-start weeks) lives in @workspace/weeks — shared with
 // the web app's recap teaser so the two can't drift. Re-exported here for
@@ -200,16 +201,28 @@ export function computeWeeklyRecap(input: {
     ).length;
     return calibration * 0.5 + (reviewed / plays.length) * 30 + (honest / plays.length) * 20;
   };
+  // Crown window is rolling, not the single week: one or two plays cannot
+  // crown anyone, and a 7-day floor of 3 is unreachable in a quiet week.
+  // Sharpest is decided over the 28 days ending with this week, needs at
+  // least CROWN_MIN_SETTLED settled plays, and a tie crowns nobody.
+  const crownFrom = to - CROWN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const settledInCrownWindow = allPlays.filter(
+    (p) => isSettled(p.row) && p.row.settledAt != null && p.row.settledAt.getTime() >= crownFrom && p.row.settledAt.getTime() < to,
+  );
   const byUser = new Map<number, typeof settledInWeek>();
-  for (const p of settledInWeek) {
+  for (const p of settledInCrownWindow) {
     const list = byUser.get(p.row.userId) ?? [];
     list.push(p);
     byUser.set(p.row.userId, list);
   }
+  const crownRanked = [...byUser.entries()]
+    .filter(([, plays]) => crownEligible(plays.length))
+    .sort((a, b) => processScore(b[1]) - processScore(a[1]) || b[1].length - a[1].length);
   const winnerEntry =
-    [...byUser.entries()].sort(
-      (a, b) => processScore(b[1]) - processScore(a[1]) || b[1].length - a[1].length,
-    )[0] ?? null;
+    crownRanked.length > 0 &&
+    (crownRanked.length === 1 || processScore(crownRanked[0][1]) > processScore(crownRanked[1][1]))
+      ? crownRanked[0]
+      : null;
   const winnerWins = winnerEntry?.[1].filter((p) => p.row.status === "won").length ?? 0;
   const winnerLosses = winnerEntry?.[1].filter((p) => p.row.status === "lost").length ?? 0;
 

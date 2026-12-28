@@ -18,6 +18,7 @@ import { isValidAmericanOdds, INVALID_ODDS_MESSAGE } from "../lib/odds";
 import { likeContains, clampPageSize } from "../lib/search";
 import { userScopeCondition, getSocialUsers, userInSocialScope } from "../lib/scope";
 import { lockUserLedger } from "../lib/ledger";
+import { crewSortError } from "../lib/crewOrdering";
 
 const router: IRouter = Router();
 
@@ -77,11 +78,16 @@ export function formatBet(b: typeof betsTable.$inferSelect, userName: string, vi
     // Correction notes can quote the private rationale, so they follow the
     // same owner-only visibility as rationale and post-game review.
     correctionNotes: isOwner ? (b.correctionNotes ?? []) : [],
+    // Crew sees that a correction exists (honesty receipt), never its text:
+    // notes can quote the private rationale.
+    correctionCount: (b.correctionNotes ?? []).length,
   };
 }
 
 // GET /bets
 router.get("/bets", async (req, res): Promise<void> => {
+  const sortError = crewSortError(req.query as Record<string, unknown>);
+  if (sortError) { res.status(400).json({ error: sortError }); return; }
   const query = ListBetsQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
@@ -99,6 +105,14 @@ router.get("/bets", async (req, res): Promise<void> => {
   }
   if (socialUsers.length === 0) {
     res.json([]);
+    return;
+  }
+  // Stake and sportsbook are owner-only fields. Filtering a crew list by
+  // them would leak hidden amounts by inclusion, so they only apply when
+  // the list is exactly the viewer's own tape.
+  const ownTapeOnly = userId != null && req.currentUser?.id === userId;
+  if ((stakeMin != null || stakeMax != null || sportsbook != null) && !ownTapeOnly) {
+    res.status(400).json({ error: "Stake and sportsbook filters are owner-only. Crew lists order and filter by process and time only." });
     return;
   }
   const conditions = [userScopeCondition(req)];
@@ -243,19 +257,13 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     res.status(403).json({ error: "You can only edit your own bets" });
     return;
   }
-  // Financial fields are frozen once a bet is settled: the recorded result
-  // and its bankroll ledger entry were computed from the original odds/stake,
-  // so editing them would silently desync the bet from the money that moved.
-  if (
-    (d.odds !== undefined || d.stake !== undefined) &&
-    (existing.status !== "pending" || existing.settledAt != null)
-  ) {
-    res.status(409).json({
-      error:
-        "This bet is already settled — its odds and stake are locked into the recorded result and bankroll ledger. If the numbers were wrong, delete the bet and re-log it.",
-    });
-    return;
-  }
+  // Identity and financial fields freeze at first settlement, forever.
+  // Unsettle reopens the result only; rewriting pick/odds/stake afterward
+  // is re-logging in place. Tags stay editable.
+  const lockedFieldEdit =
+    d.sport !== undefined || d.event !== undefined || d.betType !== undefined ||
+    d.pick !== undefined || d.odds !== undefined || d.stake !== undefined ||
+    d.gameDate !== undefined || d.rationale !== undefined || d.confidenceScore !== undefined;
   // The pre-commitment record is frozen once a bet has ever been settled:
   // rationale and confidenceScore are the "why" locked in before the result,
   // so rewriting them after settlement would erase the decision being graded.
@@ -264,7 +272,7 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
   // correction notes instead. Tags stay editable.
   let everSettled =
     existing.status !== "pending" || existing.settledAt != null || existing.firstSettledAt != null;
-  if (!everSettled && (d.rationale !== undefined || d.confidenceScore !== undefined)) {
+  if (!everSettled && lockedFieldEdit) {
     const ledgerAt = await earliestSettlementLedgerAt(existing.userId, existing.id);
     if (ledgerAt) {
       everSettled = true;
@@ -274,10 +282,11 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
         .where(and(eq(betsTable.id, existing.id), isNull(betsTable.firstSettledAt)));
     }
   }
-  if ((d.rationale !== undefined || d.confidenceScore !== undefined) && everSettled) {
+  if (lockedFieldEdit && everSettled) {
     res.status(409).json({
-      error:
-        "This bet has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+      error: "ever_settled_locked",
+      message:
+        "This bet has already been settled once: its pick, odds, stake, rationale, and confidence are permanently locked as the pre-game record. Unsettling reopens the result only. Add an append-only correction note instead of rewriting it.",
     });
     return;
   }
@@ -290,8 +299,7 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
   // Re-check the ever-settled lock in the UPDATE itself so a settle landing
   // between the read above and this write cannot let a rationale/confidence
   // edit slip through.
-  const lockGuard =
-    d.rationale !== undefined || d.confidenceScore !== undefined
+  const lockGuard = lockedFieldEdit
       ? and(
           eq(betsTable.status, "pending"),
           isNull(betsTable.settledAt),
@@ -304,10 +312,11 @@ router.patch("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     .where(and(eq(betsTable.id, params.data.id), lockGuard))
     .returning();
   if (!updated) {
-    if (d.rationale !== undefined || d.confidenceScore !== undefined) {
+    if (lockedFieldEdit) {
       res.status(409).json({
-        error:
-          "This bet has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+        error: "ever_settled_locked",
+        message:
+          "This bet has already been settled once: its pick, odds, stake, rationale, and confidence are permanently locked. Add an append-only correction note instead of rewriting it.",
       });
     } else {
       res.status(404).json({ error: "Bet not found" });
@@ -401,6 +410,22 @@ router.delete("/bets/:id", requireProfile, async (req, res): Promise<void> => {
     res.status(403).json({ error: "You can only delete your own bets" });
     return;
   }
+  // Delete-relog is grade-washing: once a play has ever settled, it stays
+  // on the tape permanently, including after unsettle. Only never-settled
+  // pending plays can be deleted. Legacy reopened rows prove ever-settled
+  // through the settlement ledger.
+  const everSettled =
+    existing.status !== "pending" ||
+    existing.settledAt != null ||
+    existing.firstSettledAt != null ||
+    (await earliestSettlementLedgerAt(existing.userId, existing.id)) != null;
+  if (everSettled) {
+    res.status(409).json({
+      error: "ever_settled_locked",
+      message: "This bet has already been settled once, so it stays on your tape permanently. Unsettling reopens the result only; add an append-only correction note instead of deleting and re-logging.",
+    });
+    return;
+  }
   // Delete the bet and reverse any bankroll impact atomically so a deleted
   // settled bet can't leave ghost money in the ledger.
   //
@@ -412,8 +437,21 @@ router.delete("/bets/:id", requireProfile, async (req, res): Promise<void> => {
   // invariant balanceAfter[n] = balanceAfter[n-1] + amount[n] for every row.
   const deleted = await db.transaction(async (tx) => {
     await lockUserLedger(tx, existing.userId);
-    const [deletedBet] = await tx.delete(betsTable).where(eq(betsTable.id, params.data.id)).returning();
-    if (!deletedBet) return null;
+    // Conditional delete under the ledger lock: a settle racing this
+    // request either lands first (row no longer pending, delete misses)
+    // or waits and then finds the row gone.
+    const [deletedBet] = await tx
+      .delete(betsTable)
+      .where(
+        and(
+          eq(betsTable.id, params.data.id),
+          eq(betsTable.status, "pending"),
+          isNull(betsTable.settledAt),
+          isNull(betsTable.firstSettledAt),
+        ),
+      )
+      .returning();
+    if (!deletedBet) return "locked" as const;
 
     // Find ledger entries tied to this bet and reverse their net impact.
     const linkedTxs = await tx
@@ -455,6 +493,13 @@ router.delete("/bets/:id", requireProfile, async (req, res): Promise<void> => {
 
     return deletedBet;
   });
+  if (deleted === "locked") {
+    res.status(409).json({
+      error: "ever_settled_locked",
+      message: "This bet has already been settled once, so it stays on your tape permanently. Add an append-only correction note instead of deleting and re-logging.",
+    });
+    return;
+  }
   if (!deleted) {
     res.status(404).json({ error: "Bet not found" });
     return;

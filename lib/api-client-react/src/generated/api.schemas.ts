@@ -483,6 +483,11 @@ export const BetStatus = {
   void: 'void',
 } as const;
 
+export interface CorrectionNote {
+  note: string;
+  createdAt: string;
+}
+
 export interface Bet {
   id: number;
   userId: number;
@@ -515,6 +520,10 @@ export interface Bet {
   createdAt: string;
   /** @nullable */
   settledAt?: string | null;
+  /** @nullable */
+  firstSettledAt?: string | null;
+  correctionNotes?: CorrectionNote[];
+  correctionCount: number;
   /** @nullable */
   sportsbook?: string | null;
   /** @nullable */
@@ -593,6 +602,10 @@ export interface Parlay {
   createdAt: string;
   /** @nullable */
   settledAt?: string | null;
+  /** @nullable */
+  firstSettledAt?: string | null;
+  correctionNotes?: CorrectionNote[];
+  correctionCount: number;
   /** @nullable */
   sportsbook?: string | null;
   /** @nullable */

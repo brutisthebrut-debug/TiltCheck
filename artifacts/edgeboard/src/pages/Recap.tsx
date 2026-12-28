@@ -356,11 +356,11 @@ export default function Recap() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-base font-bold truncate text-chart-1 text-glow-success">
-                        {recap.crew.winner.userName} is Sharpest Week
+                        {recap.crew.winner.userName} holds Sharpest, rolling 28 days
                         {recap.crew.winner.userId === activeUser.id ? " (that's you)" : ""}
                       </div>
                       <div className="text-xs text-foreground/80 font-mono mt-1">
-                        {recap.crew.winner.wins}-{recap.crew.winner.losses} · graded on process, not profit
+                        {recap.crew.winner.wins}-{recap.crew.winner.losses} over 28 days · crown needs 3+ settled, graded on process, not profit
                       </div>
                     </div>
                   </CardContent>

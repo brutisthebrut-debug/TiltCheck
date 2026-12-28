@@ -271,6 +271,54 @@ describe("GET /workspace/leaderboard", () => {
     expect(allRow.soundRate).toBe(100);
   });
 
+  it("rejects amount-derived crew sorting", async () => {
+    await createUser("SortGuard");
+    for (const path of [
+      "/api/workspace/leaderboard?sort=profit",
+      "/api/workspace/leaderboard?orderBy=stake",
+      "/api/workspace/compare?sort=roi",
+    ]) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/process and time only/);
+    }
+    const ok = await request(app).get("/api/workspace/leaderboard?sort=calibration");
+    expect(ok.status).toBe(200);
+  });
+
+  it("14-day challenge, cancel seals row, rematch cooldown blocks restart", async () => {
+    const owner = await createUser("CooldownOwner");
+    const crew = await putInOneCrew([owner.id]);
+    const created = await request(app)
+      .post(`/api/crews/${crew.id}/challenges`)
+      .send({ metric: "calibration", label: "Sharpest Read" });
+    expect(created.status).toBe(201);
+    const spanDays =
+      (new Date(`${created.body.endDate}T00:00:00Z`).getTime() -
+        new Date(`${created.body.startDate}T00:00:00Z`).getTime()) /
+        86400000 +
+      1;
+    expect(spanDays).toBe(14);
+
+    const cancelled = await request(app).delete(
+      `/api/crews/${crew.id}/challenges/${created.body.id}`,
+    );
+    expect(cancelled.status).toBe(204);
+
+    const restart = await request(app)
+      .post(`/api/crews/${crew.id}/challenges`)
+      .send({ metric: "postmortem_rate", label: "Discipline Run" });
+    expect(restart.status).toBe(409);
+    expect(restart.body.error).toBe("challenge_cooldown");
+    expect(restart.body.earliestStart).toBeTruthy();
+
+    const history = await request(app).get(`/api/crews/${crew.id}/challenges`);
+    expect(history.status).toBe(200);
+    const row = history.body.find((c: { id: number }) => c.id === created.body.id);
+    expect(row.closedAt).toBeTruthy();
+    expect(row.winnerId).toBeNull();
+  });
+
   it("rejects an invalid period", async () => {
     await createUser("BadQuery");
     const res = await request(app).get("/api/workspace/leaderboard?period=fortnight");

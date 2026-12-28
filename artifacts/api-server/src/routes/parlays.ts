@@ -9,6 +9,7 @@ import { requireProfile } from "../middlewares/auth";
 import { likeContains, clampPageSize } from "../lib/search";
 import { userScopeCondition, getSocialUsers, userInSocialScope } from "../lib/scope";
 import { lockUserLedger } from "../lib/ledger";
+import { crewSortError } from "../lib/crewOrdering";
 import { isRealCalendarDate, INVALID_GAME_DATE_MESSAGE } from "../lib/dates";
 import {
   isValidAmericanOdds,
@@ -94,6 +95,8 @@ export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName
     // Correction notes can quote the private rationale, so they follow the
     // same owner-only visibility as rationale and post-game review.
     correctionNotes: isOwner ? (p.correctionNotes ?? []) : [],
+    // Crew sees that a correction exists (honesty receipt), never its text.
+    correctionCount: (p.correctionNotes ?? []).length,
   };
 }
 
@@ -103,6 +106,8 @@ function calcParlayPayout(combinedDecimal: number, stake: number): number {
 
 // GET /parlays
 router.get("/parlays", async (req, res): Promise<void> => {
+  const sortError = crewSortError(req.query as Record<string, unknown>);
+  if (sortError) { res.status(400).json({ error: sortError }); return; }
   const query = ListParlaysQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
@@ -119,6 +124,12 @@ router.get("/parlays", async (req, res): Promise<void> => {
   }
   if (socialUsers.length === 0) {
     res.json([]);
+    return;
+  }
+  // Sportsbook is owner-only; filtering a crew list by it leaks by inclusion.
+  const ownTapeOnly = userId != null && req.currentUser?.id === userId;
+  if (sportsbook != null && !ownTapeOnly) {
+    res.status(400).json({ error: "Sportsbook filter is owner-only. Crew lists order and filter by process and time only." });
     return;
   }
   const conditions = [userScopeCondition(req)];
@@ -297,13 +308,8 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
   // bankroll ledger entry were computed from the original stake, so editing it
   // would silently desync the parlay from the money that moved. (Leg odds are
   // guarded the same way in PATCH /parlays/:id/legs/:legId.)
-  if (d.stake !== undefined && (owned.status !== "pending" || owned.settledAt != null)) {
-    res.status(409).json({
-      error:
-        "This parlay is already settled — its stake is locked into the recorded result and bankroll ledger. If the numbers were wrong, delete the parlay and re-log it.",
-    });
-    return;
-  }
+  const lockedFieldEdit =
+    d.stake !== undefined || d.rationale !== undefined || d.confidenceScore !== undefined;
   // The pre-commitment record is frozen once a parlay has ever been settled:
   // rationale and confidenceScore are the "why" locked in before the result,
   // so rewriting them after settlement would erase the decision being
@@ -312,7 +318,7 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
   // append-only correction notes instead. The name stays editable.
   let everSettled =
     owned.status !== "pending" || owned.settledAt != null || owned.firstSettledAt != null;
-  if (!everSettled && (d.rationale !== undefined || d.confidenceScore !== undefined)) {
+  if (!everSettled && lockedFieldEdit) {
     const ledgerAt = await earliestSettlementLedgerAt(owned.userId, owned.id);
     if (ledgerAt) {
       everSettled = true;
@@ -322,10 +328,11 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
         .where(and(eq(parlaysTable.id, owned.id), isNull(parlaysTable.firstSettledAt)));
     }
   }
-  if ((d.rationale !== undefined || d.confidenceScore !== undefined) && everSettled) {
+  if (lockedFieldEdit && everSettled) {
     res.status(409).json({
-      error:
-        "This parlay has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+      error: "ever_settled_locked",
+      message:
+        "This parlay has already been settled once: its stake, rationale, and confidence are permanently locked. Unsettling reopens the result only. Add an append-only correction note instead of rewriting it.",
     });
     return;
   }
@@ -338,8 +345,7 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
   // Re-check the ever-settled lock in the UPDATE itself so a settle landing
   // between the read above and this write cannot let a rationale/confidence
   // edit slip through.
-  const lockGuard =
-    d.rationale !== undefined || d.confidenceScore !== undefined
+  const lockGuard = lockedFieldEdit
       ? and(
           eq(parlaysTable.status, "pending"),
           isNull(parlaysTable.settledAt),
@@ -352,10 +358,11 @@ router.patch("/parlays/:id", requireProfile, async (req, res): Promise<void> => 
     .where(and(eq(parlaysTable.id, params.data.id), lockGuard))
     .returning();
   if (!updated) {
-    if (d.rationale !== undefined || d.confidenceScore !== undefined) {
+    if (lockedFieldEdit) {
       res.status(409).json({
-        error:
-          "This parlay has already been settled once: its rationale and confidence score are permanently locked as the pre-game record. Add an append-only correction note instead of rewriting them.",
+        error: "ever_settled_locked",
+        message:
+          "This parlay has already been settled once: its stake, rationale, and confidence are permanently locked. Add an append-only correction note instead of rewriting it.",
       });
     } else {
       res.status(404).json({ error: "Parlay not found" });
@@ -474,10 +481,14 @@ router.patch("/parlays/:id/legs/:legId", requireProfile, async (req, res): Promi
     res.status(403).json({ error: "You can only edit your own parlays" });
     return;
   }
-  if (parlay.status !== "pending" || parlay.settledAt != null) {
+  if (
+    parlay.status !== "pending" || parlay.settledAt != null || parlay.firstSettledAt != null ||
+    (await earliestSettlementLedgerAt(parlay.userId, parlay.id)) != null
+  ) {
     res.status(409).json({
-      error:
-        "This parlay is already settled, so its legs can't be edited — the recorded payout is part of the bankroll ledger.",
+      error: "ever_settled_locked",
+      message:
+        "This parlay has already been settled once, so its legs are permanently locked. Unsettling reopens the result only; add an append-only correction note instead.",
     });
     return;
   }
@@ -516,10 +527,6 @@ router.patch("/parlays/:id/legs/:legId", requireProfile, async (req, res): Promi
   let updated: typeof parlaysTable.$inferSelect;
   try {
     updated = await db.transaction(async (tx) => {
-      await tx
-        .update(parlayLegsTable)
-        .set({ odds: newOdds })
-        .where(and(eq(parlayLegsTable.id, targetLeg.id), eq(parlayLegsTable.parlayId, params.data.id)));
       const [updatedParlay] = await tx
         .update(parlaysTable)
         .set({
@@ -531,17 +538,22 @@ router.patch("/parlays/:id/legs/:legId", requireProfile, async (req, res): Promi
             eq(parlaysTable.id, params.data.id),
             eq(parlaysTable.status, "pending"),
             isNull(parlaysTable.settledAt),
+            isNull(parlaysTable.firstSettledAt),
           ),
         )
         .returning();
       if (!updatedParlay) {
         throw Object.assign(
           new Error(
-            "This parlay was settled while the correction was in flight — its recorded payout is part of the bankroll ledger and can no longer change.",
+            "This parlay has already been settled once, so its legs are permanently locked. Add an append-only correction note instead.",
           ),
           { statusCode: 409 },
         );
       }
+      await tx
+        .update(parlayLegsTable)
+        .set({ odds: newOdds })
+        .where(and(eq(parlayLegsTable.id, targetLeg.id), eq(parlayLegsTable.parlayId, params.data.id)));
       return updatedParlay;
     });
   } catch (err) {
@@ -576,10 +588,14 @@ router.post("/parlays/:id/recompute-odds", requireProfile, async (req, res): Pro
     res.status(403).json({ error: "You can only edit your own parlays" });
     return;
   }
-  if (parlay.status !== "pending" || parlay.settledAt != null) {
+  if (
+    parlay.status !== "pending" || parlay.settledAt != null || parlay.firstSettledAt != null ||
+    (await earliestSettlementLedgerAt(parlay.userId, parlay.id)) != null
+  ) {
     res.status(409).json({
-      error:
-        "This parlay is already settled, so its odds can't be recomputed — the recorded payout is part of the bankroll ledger.",
+      error: "ever_settled_locked",
+      message:
+        "This parlay has already been settled once, so its odds are permanently locked. Add an append-only correction note instead.",
     });
     return;
   }
@@ -626,6 +642,7 @@ router.post("/parlays/:id/recompute-odds", requireProfile, async (req, res): Pro
         eq(parlaysTable.id, params.data.id),
         eq(parlaysTable.status, "pending"),
         isNull(parlaysTable.settledAt),
+        isNull(parlaysTable.firstSettledAt),
       ),
     )
     .returning();
@@ -658,6 +675,20 @@ router.delete("/parlays/:id", requireProfile, async (req, res): Promise<void> =>
     res.status(403).json({ error: "You can only delete your own parlays" });
     return;
   }
+  // Delete-relog is grade-washing: ever-settled parlays stay on the tape
+  // permanently, including after unsettle. Legacy rows prove it via ledger.
+  const everSettled =
+    owned.status !== "pending" ||
+    owned.settledAt != null ||
+    owned.firstSettledAt != null ||
+    (await earliestSettlementLedgerAt(owned.userId, owned.id)) != null;
+  if (everSettled) {
+    res.status(409).json({
+      error: "ever_settled_locked",
+      message: "This parlay has already been settled once, so it stays on your tape permanently. Unsettling reopens the result only; add an append-only correction note instead of deleting and re-logging.",
+    });
+    return;
+  }
   // Delete the parlay (and its legs) and reverse any bankroll impact
   // atomically so a deleted settled parlay can't leave ghost money in the ledger.
   //
@@ -668,9 +699,19 @@ router.delete("/parlays/:id", requireProfile, async (req, res): Promise<void> =>
   // balanceAfter[n] = balanceAfter[n-1] + amount[n] for every row.
   const deleted = await db.transaction(async (tx) => {
     await lockUserLedger(tx, owned.userId);
+    const [deletedParlay] = await tx
+      .delete(parlaysTable)
+      .where(
+        and(
+          eq(parlaysTable.id, params.data.id),
+          eq(parlaysTable.status, "pending"),
+          isNull(parlaysTable.settledAt),
+          isNull(parlaysTable.firstSettledAt),
+        ),
+      )
+      .returning();
+    if (!deletedParlay) return "locked" as const;
     await tx.delete(parlayLegsTable).where(eq(parlayLegsTable.parlayId, params.data.id));
-    const [deletedParlay] = await tx.delete(parlaysTable).where(eq(parlaysTable.id, params.data.id)).returning();
-    if (!deletedParlay) return null;
 
     // Find ledger entries tied to this parlay and reverse their net impact.
     const linkedTxs = await tx
@@ -712,6 +753,13 @@ router.delete("/parlays/:id", requireProfile, async (req, res): Promise<void> =>
 
     return deletedParlay;
   });
+  if (deleted === "locked") {
+    res.status(409).json({
+      error: "ever_settled_locked",
+      message: "This parlay has already been settled once, so it stays on your tape permanently. Add an append-only correction note instead of deleting and re-logging.",
+    });
+    return;
+  }
   if (!deleted) {
     res.status(404).json({ error: "Parlay not found" });
     return;
