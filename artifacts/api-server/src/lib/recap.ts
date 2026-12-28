@@ -344,6 +344,8 @@ export function redactWeeklyRecapForViewer(recap: WeeklyRecap, viewerId: number)
           : { ...recap.personal.leak, amount: null },
     },
     crew: {
+      passCount: recap.crew.passCount,
+      bestPass: redactPlay(recap.crew.bestPass),
       winner:
         recap.crew.winner == null || recap.crew.winner.userId === viewerId
           ? recap.crew.winner
