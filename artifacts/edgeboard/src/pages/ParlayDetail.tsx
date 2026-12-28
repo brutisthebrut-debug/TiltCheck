@@ -524,6 +524,11 @@ export default function ParlayDetail() {
                     The Why
                     {isSettled && <Lock className="h-3 w-3 text-muted-foreground/50" />}
                   </div>
+                  {(parlay.correctionCount ?? 0) > 0 && (
+                    <p className="text-xs text-muted-foreground" data-testid="text-correction-count">
+                      {parlay.correctionCount} append-only correction{parlay.correctionCount === 1 ? "" : "s"} on record. Original why stands; correction text is owner-only.
+                    </p>
+                  )}
                   {parlay.rationale ? (
                     <p className="text-sm leading-relaxed whitespace-pre-wrap bg-primary/5 border-primary/20 p-4 rounded-md border">
                       {parlay.rationale}
@@ -699,13 +704,20 @@ export default function ParlayDetail() {
 
           {/* Delete — owner only. Settled parlays moved money, so the confirm
               dialog spells out exactly what the reversal does to the balance. */}
-          {isOwner && (
+          {isOwner && (isSettled || parlay.firstSettledAt || (parlay.correctionCount ?? 0) > 0) && (
+            <Card className="border-border/60 bg-card">
+              <CardContent className="pt-6">
+                <p className="text-xs text-muted-foreground" data-testid="text-ever-settled-locked">
+                  This parlay has settled once, so it stays on your tape permanently. Reopening fixes the result only; delete-and-re-log is closed. Corrections are append-only notes.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+          {isOwner && !isSettled && !parlay.firstSettledAt && (parlay.correctionCount ?? 0) === 0 && (
             <Card className="border-destructive/20 bg-card">
               <CardContent className="pt-6 space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  {isSettled
-                    ? 'Deleting a settled parlay also reverses its bankroll impact with a correction entry.'
-                    : 'This parlay is still pending — no money has moved, so deleting it leaves your bankroll untouched.'}
+                  This parlay has never settled — no money has moved, so deleting it leaves your bankroll untouched.
                 </p>
                 <Button
                   variant="outline"

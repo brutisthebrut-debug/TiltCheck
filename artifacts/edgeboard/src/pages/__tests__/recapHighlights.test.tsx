@@ -254,7 +254,7 @@ describe("Recap crew section", () => {
 
     expect(screen.queryByTestId("card-recap-crew-empty")).toBeNull()
     const card = screen.getByTestId("card-recap-crew-winner")
-    expect(card.textContent).toContain("Dana is Sharpest Week")
+    expect(card.textContent).toContain("Dana holds Sharpest, rolling 28 days")
     expect(card.textContent).not.toContain("(that's you)")
     expect(screen.queryByTestId("card-recap-crew-upset")).toBeNull()
     expect(screen.queryByTestId("card-recap-crew-beat")).toBeNull()
@@ -265,7 +265,7 @@ describe("Recap crew section", () => {
     renderRecap()
 
     const card = screen.getByTestId("card-recap-crew-winner")
-    expect(card.textContent).toContain("Test Bettor is Sharpest Week (that's you)")
+    expect(card.textContent).toContain("Test Bettor holds Sharpest, rolling 28 days (that's you)")
   })
 
   it("shows all three crew cards when winner, upset, and beat are all present", () => {
