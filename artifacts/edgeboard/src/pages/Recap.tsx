@@ -284,7 +284,7 @@ export default function Recap() {
                 <p className="text-xs text-foreground/80 mt-2">
                   {p!.bestWin.reasoningQuality === 'flawed'
                     ? <>At {formatOdds(p!.bestWin.odds)}. You graded your own reasoning flawed on this one — that's called luck, and luck doesn't do encores.</>
-                    : <>At {formatOdds(p!.bestWin.odds)}. This is the one you'll bring up all month.</>}
+                    : <>At {formatOdds(p!.bestWin.odds)}. Receipts ready.</>}
                 </p>
               </CardContent>
             </Card>
