@@ -130,6 +130,20 @@ export default function Dashboard() {
     const windowDays = leakProfile.recentWindowDays;
     if (leakProfile.worstSport) {
       const { sport, netLoss, bets, recentNet, recentBets } = leakProfile.worstSport;
+      // Demo is process first: counts and the habit, never a money headline.
+      if (demo) {
+        return {
+          key: "worst-sport",
+          label: `${sport} is the repeat leak in this fictional tape`,
+          figure: `${bets}`,
+          line: `${bets} settled ${sport} bets graded in the fictional demo. Name the habit before the next play. Amounts hidden.`,
+          trend: recentBets === 0
+            ? { improving: true, text: `No ${sport} bets settled in the last ${windowDays} days in this fictional tape.` }
+            : { improving: false, text: `${recentBets} settled ${sport} ${recentBets === 1 ? "bet" : "bets"} in the last ${windowDays} days in this fictional tape.` },
+          href: `/bets?mine=1&sport=${encodeURIComponent(sport)}`,
+          cta: `See the ${sport} tape`,
+        };
+      }
       const trend =
         recentBets === 0
           ? { improving: true, text: `No ${sport} bets settled in the last ${windowDays} days — the leak's gone quiet.` }
@@ -149,6 +163,21 @@ export default function Dashboard() {
     if (leakProfile.topMissReason) {
       const { reason, count, netLoss, recentCount, recentNetLoss, mistakeWindowDays } = leakProfile.topMissReason;
       const label = MISS_REASON_LABELS[reason] ?? reason;
+      if (demo) {
+        const mwDemo = mistakeWindowDays ?? 14;
+        const mwDemoLabel = mwDemo === 14 ? "2 weeks" : `${mwDemo} days`;
+        return {
+          key: "miss-reason",
+          label: `"${label}" — again, in this fictional tape`,
+          figure: `${count}`,
+          line: `${count} graded ${count === 1 ? "loss" : "losses"} marked "${label.toLowerCase()}" in the fictional demo. Amounts hidden.`,
+          trend: recentCount === 0
+            ? { improving: true, text: `Zero "${label.toLowerCase()}" losses in the last ${mwDemoLabel} in this fictional tape.` }
+            : { improving: false, text: `${recentCount} more in the last ${mwDemoLabel} in this fictional tape.` },
+          href: `/lessons?reason=${encodeURIComponent(reason)}`,
+          cta: "See the lessons",
+        };
+      }
       const mw = mistakeWindowDays ?? 14;
       const mwLabel = mw === 14 ? "2 weeks" : `${mw} days`;
       const trend =
@@ -295,8 +324,8 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-col items-center gap-1.5 p-4 rounded-lg bg-background/60 border border-border/50">
                 <DollarSign className="h-5 w-5 text-primary" />
-                <div className="text-sm font-medium">Bankroll & ROI</div>
-                <div className="text-xs text-muted-foreground">Every result moves your running balance</div>
+                <div className="text-sm font-medium">{demo ? "Process grades (fictional)" : "Bankroll & ROI"}</div>
+                <div className="text-xs text-muted-foreground">{demo ? "Fictional demo data. Decisions graded, amounts hidden" : "Every result moves your running balance"}</div>
               </div>
               <div className="flex flex-col items-center gap-1.5 p-4 rounded-lg bg-background/60 border border-border/50">
                 <Flame className="h-5 w-5 text-primary" />
@@ -312,9 +341,11 @@ export default function Dashboard() {
                 <Link href="/parlays/new"><Plus className="h-4 w-4 mr-1" />Log First Parlay</Link>
               </Button>
             </div>
-            <Link href="/bankroll" className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-2 hover:underline" data-testid="link-empty-bankroll">
-              Set or adjust your starting bankroll first →
-            </Link>
+            {!demo && (
+              <Link href="/bankroll" className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-2 hover:underline" data-testid="link-empty-bankroll">
+                Set or adjust your starting bankroll first →
+              </Link>
+            )}
           </CardContent>
         </Card>
         <InviteCard />
@@ -326,7 +357,7 @@ export default function Dashboard() {
     <div className="space-y-8 animate-in fade-in-50 duration-500">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">Welcome back, {activeUser.displayName}. Here's your edge today.</p>
+        <p className="text-muted-foreground mt-1">{demo ? "Fictional demo data. Process first, amounts hidden." : `Welcome back, ${activeUser.displayName}. Here's your edge today.`}</p>
       </div>
 
       {/* First-week tour — dismissable, ages out on its own */}
@@ -435,7 +466,7 @@ export default function Dashboard() {
                 <div className="min-w-0">
                   <div className="font-semibold text-sm truncate">{bet.pick}</div>
                   <div className="text-xs text-muted-foreground truncate">
-                    {bet.event} · {formatDate(bet.gameDate)} · {formatCurrency(bet.stake)} at stake
+                    {bet.event} · {formatDate(bet.gameDate)}{demo ? " · fictional demo play, amounts hidden" : ` · ${formatCurrency(bet.stake)} at stake`}
                   </div>
                 </div>
                 <Button asChild size="sm" className="shrink-0" data-testid={`button-settle-bet-${bet.id}`}>
@@ -455,7 +486,7 @@ export default function Dashboard() {
                     {parlay.name}
                   </div>
                   <div className="text-xs text-muted-foreground truncate">
-                    {parlay.legs?.length ?? 0} legs · {formatCurrency(parlay.stake)} at stake
+                    {parlay.legs?.length ?? 0} legs{demo ? " · fictional demo play, amounts hidden" : ` · ${formatCurrency(parlay.stake)} at stake`}
                   </div>
                 </div>
                 <Button asChild size="sm" className="shrink-0" data-testid={`button-settle-parlay-${parlay.id}`}>
@@ -482,12 +513,17 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
+            {demo && (
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary" data-testid="text-demo-tilt-fictional">
+                Fictional demo data. Process first, amounts hidden.
+              </p>
+            )}
             <p className="text-sm text-foreground">
               {leakProfile.tiltSpiral.recentLosses} Ls in the last {leakProfile.tiltSpiral.windowHours} hours,{" "}
-              {leakProfile.tiltSpiral.rapidPlays} quick plays since — staked{" "}
-              {leakProfile.tiltSpiral.stakeRatio}x your usual ({formatCurrency(leakProfile.tiltSpiral.burstAvgStake)} a pop).
+              {leakProfile.tiltSpiral.rapidPlays} quick plays since
+              {demo ? " in this fictional tape. The pace is the tell." : <> — staked{" "}{leakProfile.tiltSpiral.stakeRatio}x your usual ({formatCurrency(leakProfile.tiltSpiral.burstAvgStake)} a pop).</>}
             </p>
-            {leakProfile.tiltSpiral.tiltEventCount > 1 && leakProfile.tiltSpiral.tiltCostDollars != null && (
+            {!demo && leakProfile.tiltSpiral.tiltEventCount > 1 && leakProfile.tiltSpiral.tiltCostDollars != null && (
               <p className="text-xs text-chart-2/80 font-mono">
                 Your last {leakProfile.tiltSpiral.tiltEventCount} tilt nights cost you {formatCurrency(leakProfile.tiltSpiral.tiltCostDollars)} in losses.
               </p>
@@ -528,6 +564,11 @@ export default function Dashboard() {
                 <CardTitle className={`text-base ${leakCelebrating ? "text-chart-1 text-glow-success" : "text-chart-2 text-glow-destructive"}`}>
                   Your Leak
                 </CardTitle>
+                {demo && (
+                  <Badge variant="outline" data-testid="badge-demo-leak-fictional">
+                    Fictional demo data
+                  </Badge>
+                )}
                 {leakCelebrating && (
                   <Badge
                     className="border-chart-1/50 bg-chart-1/15 text-chart-1 text-glow-success"
@@ -568,14 +609,14 @@ export default function Dashboard() {
                 )}
                 {/* #189: perspective line — a leak reads differently when you're
                     still beating the room vs. bleeding at the bottom of it. */}
-                {(leakProfile?.roiBand === "top_10" || leakProfile?.roiBand === "top_25") && (
+                {!demo && (leakProfile?.roiBand === "top_10" || leakProfile?.roiBand === "top_25") && (
                   <p className="text-xs text-muted-foreground mt-2" data-testid="text-leak-roi-band">
                     Perspective: even with this leak, your ROI is in the{" "}
                     {leakProfile.roiBand === "top_10" ? "top 10%" : "top quartile"} of the board.
                     Plug it and you're playing with house money.
                   </p>
                 )}
-                {(leakProfile?.roiBand === "bottom_25" || leakProfile?.roiBand === "bottom_10") && (
+                {!demo && (leakProfile?.roiBand === "bottom_25" || leakProfile?.roiBand === "bottom_10") && (
                   <p className="text-xs text-muted-foreground mt-2" data-testid="text-leak-roi-band">
                     Your ROI sits in the bottom {leakProfile.roiBand === "bottom_10" ? "10%" : "quartile"} of
                     the board — this leak is the most fixable reason why.
@@ -591,11 +632,28 @@ export default function Dashboard() {
         </Link>
       )}
 
-      {/* Stats cards */}
+      {/* Stats cards. Demo headlines process only: graded count and
+          confidence with n, fictional in-tile. Owner money stays owner-only. */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {demo ? (
+          <Card className="bg-card" data-testid="card-demo-decisions-graded">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Decisions graded (fictional)</CardTitle>
+              <ClipboardList className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold font-mono text-primary text-glow-primary">
+                {(stats?.wins ?? 0) + (stats?.losses ?? 0) + (stats?.pushes ?? 0)}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Fictional demo data. Graded on process, amounts hidden.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Current Bankroll{demo ? " (fictional)" : ""}</CardTitle>
+            <CardTitle className="text-sm font-medium">Current Bankroll</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -613,6 +671,7 @@ export default function Dashboard() {
             </p>
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -629,9 +688,25 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
+        {demo ? (
+          <Card data-testid="card-demo-avg-confidence">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Avg confidence (fictional)</CardTitle>
+              <Target className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold font-mono">
+                {stats?.avgConfidence == null ? "—" : `${stats.avgConfidence.toFixed(1)}/10`}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Fictional demo data · n={(stats?.wins ?? 0) + (stats?.losses ?? 0) + (stats?.pushes ?? 0)} graded · amounts hidden
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">ROI{demo ? " (fictional)" : ""}</CardTitle>
+            <CardTitle className="text-sm font-medium">ROI</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -643,6 +718,7 @@ export default function Dashboard() {
             </p>
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -690,6 +766,11 @@ export default function Dashboard() {
                         </span>
                       </div>
                       <p className="text-sm">{item.description}</p>
+                      {demo ? (
+                        <div className="text-xs text-muted-foreground">
+                          Fictional demo play · amounts hidden
+                        </div>
+                      ) : (
                       <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
                         <span>{item.stake == null ? "Hidden" : formatCurrency(item.stake, false)}</span>
                         {item.profit !== null && item.profit !== undefined && (
@@ -698,6 +779,7 @@ export default function Dashboard() {
                           </span>
                         )}
                       </div>
+                      )}
                     </div>
                     <Badge variant={item.status as any}>{item.status.toUpperCase()}</Badge>
                   </div>
@@ -736,11 +818,19 @@ export default function Dashboard() {
                     <div className="text-xl font-bold font-mono">{allPending.length}</div>
                     <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Pending</div>
                   </div>
+                  {demo ? (
+                  <div className="flex flex-col items-center p-3 rounded-lg bg-card border border-border/80 text-center">
+                    <Target className="h-4 w-4 text-[#ff9900] mb-1" />
+                    <div className="text-lg font-bold font-mono">{highestConf ? `${highestConf.confidenceScore}/10` : "—"}</div>
+                    <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Top confidence (fictional)</div>
+                  </div>
+                  ) : (
                   <div className="flex flex-col items-center p-3 rounded-lg bg-card border border-border/80 text-center">
                     <DollarSign className="h-4 w-4 text-[#ff9900] mb-1" />
                     <div className="text-lg font-bold font-mono">{formatCurrency(totalExposure, false)}</div>
                     <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Exposure</div>
                   </div>
+                  )}
                   <div className="flex flex-col items-center p-3 rounded-lg bg-card border border-border/80 text-center">
                     <CalendarDays className="h-4 w-4 text-chart-3 mb-1" />
                     <div className="text-xl font-bold font-mono">{todayEvents}</div>
@@ -761,7 +851,11 @@ export default function Dashboard() {
                     <div className="flex items-center gap-2 text-xs mt-1">
                       <span className="font-mono font-bold text-primary">{highestConf.confidenceScore}/10 confidence</span>
                       <span className="text-muted-foreground">·</span>
-                      <span className="font-mono">{formatCurrency(Number(highestConf.stake))} at stake</span>
+                      {demo ? (
+                        <span>Fictional demo play · amounts hidden</span>
+                      ) : (
+                        <span className="font-mono">{formatCurrency(Number(highestConf.stake))} at stake</span>
+                      )}
                     </div>
                   </div>
                 )}

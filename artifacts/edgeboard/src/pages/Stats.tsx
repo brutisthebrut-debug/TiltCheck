@@ -215,6 +215,7 @@ function readLessonsFilter(userId: number | undefined): { sport: string; range: 
 
 export default function Stats() {
   const { activeUser } = useUser()
+  const demo = typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/"))
   // Page-level filters: every section (summary, charts, lessons) follows these.
   // Persisted per-user in localStorage so the slice survives a page reload.
   const [filterSport, setFilterSport] = useState<string>(() => readLessonsFilter(activeUser?.id).sport)
@@ -389,7 +390,7 @@ export default function Stats() {
       <div className="space-y-8 animate-in fade-in-50 duration-500">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-muted-foreground mt-1">Deep dive into your betting performance.</p>
+          <p className="text-muted-foreground mt-1">{demo ? "Fictional demo data. Process first, amounts hidden." : "Deep dive into your betting performance."}</p>
         </div>
         <Card className="border-dashed border-2 border-primary/20 bg-primary/5" data-testid="card-stats-empty">
           <CardContent className="flex flex-col items-center justify-center py-16 gap-6 text-center">
@@ -405,8 +406,8 @@ export default function Stats() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg">
               <div className="flex flex-col items-center gap-1.5 p-4 rounded-lg bg-background/60 border border-border/50">
                 <TrendingUp className="h-5 w-5 text-primary" />
-                <div className="text-sm font-medium">Profit by sport</div>
-                <div className="text-xs text-muted-foreground">Which leagues pay you, which collect</div>
+                <div className="text-sm font-medium">{demo ? "Decisions by sport (fictional)" : "Profit by sport"}</div>
+                <div className="text-xs text-muted-foreground">{demo ? "Fictional demo data. Graded counts, amounts hidden" : "Which leagues pay you, which collect"}</div>
               </div>
               <div className="flex flex-col items-center gap-1.5 p-4 rounded-lg bg-background/60 border border-border/50">
                 <Target className="h-5 w-5 text-primary" />
@@ -434,7 +435,10 @@ export default function Stats() {
     return aVal - bVal
   })
 
-  const sortedSportData = [...sportStats].sort((a, b) => (b.totalWagered ?? -1) - (a.totalWagered ?? -1)).slice(0, 7)
+  const sortedSportData = [...sportStats]
+    .map((s) => ({ ...s, graded: s.wins + s.losses + s.pushes }))
+    .sort((a, b) => demo ? b.graded - a.graded : (b.totalWagered ?? -1) - (a.totalWagered ?? -1))
+    .slice(0, 7)
 
   // ── Share card: process brag only. No ROI, streak, amount, or best-sport
   // money claim leaves the room on this card.
@@ -454,7 +458,7 @@ export default function Stats() {
     losses: summary.straightBetRecord.losses + summary.parlayRecord.losses,
     pushes: summary.straightBetRecord.pushes + summary.parlayRecord.pushes,
     filterLabel: sliceLabel() || "All time",
-    fictional: typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/")),
+    fictional: demo,
   }
 
   // Step 1: open the preview so the bettor can eyeball the card first
@@ -517,7 +521,7 @@ export default function Stats() {
         <DialogHeader>
           <DialogTitle>Share my stats</DialogTitle>
           <DialogDescription>
-            This is the card you're about to share — {cardData.filterLabel === "All time" ? "all-time numbers" : cardData.filterLabel}. Looks right?
+            {demo ? "Fictional demo data. Not real results or proof. Amounts hidden." : <>This is the card you're about to share — {cardData.filterLabel === "All time" ? "all-time numbers" : cardData.filterLabel}. Looks right?</>}
           </DialogDescription>
         </DialogHeader>
         <ScaledCardPreview data={cardData} format={shareFormat} />
@@ -567,7 +571,7 @@ export default function Stats() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-muted-foreground mt-1">Deep dive into your betting performance.</p>
+          <p className="text-muted-foreground mt-1">{demo ? "Fictional demo data. Process first, amounts hidden." : "Deep dive into your betting performance."}</p>
         </div>
         {/* Page-level slice controls + share button */}
         <div className="flex flex-wrap items-center gap-2" data-testid="stats-filter-controls">
@@ -719,6 +723,21 @@ export default function Stats() {
           </CardContent>
         </Card>
 
+        {demo ? (
+        <Card className="bg-card" data-testid="card-demo-stats-graded">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Decisions graded (fictional)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-mono text-primary text-glow-primary">
+              {gradedBets}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Fictional demo data · n={gradedBets} graded · amounts hidden
+            </p>
+          </CardContent>
+        </Card>
+        ) : (
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Best Bet P/L</CardTitle>
@@ -732,6 +751,7 @@ export default function Stats() {
             </p>
           </CardContent>
         </Card>
+        )}
 
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -749,8 +769,8 @@ export default function Stats() {
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="bg-card">
           <CardHeader>
-            <CardTitle>Profit by Sport</CardTitle>
-            <CardDescription>Top sports by net profit/loss</CardDescription>
+            <CardTitle>{demo ? "Decisions by Sport (fictional)" : "Profit by Sport"}</CardTitle>
+            <CardDescription>{demo ? "Fictional demo data. Graded decisions by sport, amounts hidden." : "Top sports by net profit/loss"}</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
             {!hasEnoughData ? (
@@ -766,16 +786,16 @@ export default function Stats() {
                 <BarChart data={sortedSportData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="sport" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
+                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => demo ? `${value}` : `$${value}`} />
                   <Tooltip 
                     cursor={{ fill: 'hsl(var(--muted)/0.5)' }}
                     contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '0.5rem' }}
                     itemStyle={{ color: 'hsl(var(--foreground))', fontFamily: 'monospace' }}
-                    formatter={(value: number) => [formatCurrency(value), 'Profit']}
+                    formatter={(value: number) => demo ? [`${value}`, 'Graded decisions'] : [formatCurrency(value), 'Profit']}
                   />
-                  <Bar dataKey="profit" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey={demo ? "graded" : "profit"} radius={[4, 4, 0, 0]}>
                     {sortedSportData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={(entry.profit ?? 0) >= 0 ? 'hsl(var(--chart-1))' : 'hsl(var(--chart-2))'} />
+                      <Cell key={`cell-${index}`} fill={demo ? 'hsl(var(--chart-3))' : (entry.profit ?? 0) >= 0 ? 'hsl(var(--chart-1))' : 'hsl(var(--chart-2))'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -832,6 +852,7 @@ export default function Stats() {
           <div className="flex items-center gap-2 mr-auto">
             <Lightbulb className="h-5 w-5 text-primary" />
             <h2 className="text-xl font-semibold tracking-tight">Lessons</h2>
+            {demo && <Badge variant="outline" data-testid="badge-demo-lessons-fictional">Fictional demo data</Badge>}
           </div>
           <Link href="/lessons" className="inline-flex items-center gap-1 text-sm text-primary hover:underline underline-offset-4" data-testid="link-stats-lesson-library">
             Lesson Library
@@ -1047,7 +1068,7 @@ export default function Stats() {
         <CardHeader>
           <CardTitle>Sport Breakdown</CardTitle>
           <CardDescription>
-            Straight bets by sport. Parlays span sports, so they live in the Parlays card above.
+            {demo ? "Fictional demo data. Straight bets by sport, graded counts only, amounts hidden. " : "Straight bets by sport. "}Parlays span sports, so they live in the Parlays card above.
             {gradedBets < 5 && <> Early sample, rates swing hard until 5 graded plays.</>}
           </CardDescription>
         </CardHeader>
@@ -1070,16 +1091,16 @@ export default function Stats() {
             <>
             <p className="mb-2 text-xs text-muted-foreground md:hidden">Scroll sideways for every column.</p>
             <div className="max-w-full overflow-x-auto overscroll-x-contain" data-testid="scroll-sport-breakdown" tabIndex={0} role="region" aria-label="Sport breakdown table, scroll sideways">
-              <table className="w-full min-w-[720px] text-sm text-left">
+              <table className={`w-full text-sm text-left ${demo ? "min-w-[480px]" : "min-w-[720px]"}`}>
                 <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b">
                   <tr>
                     <th className="px-4 py-3 font-medium">Sport</th>
                     <th className="px-4 py-3 font-medium text-right">Bets</th>
                     <th className="px-4 py-3 font-medium text-right">Record</th>
                     <th className="px-4 py-3 font-medium text-right">Win Rate</th>
-                    <th className="px-4 py-3 font-medium text-right">Wagered</th>
-                    <th className="px-4 py-3 font-medium text-right">Profit</th>
-                    <th className="px-4 py-3 font-medium text-right">ROI</th>
+                    {!demo && <th className="px-4 py-3 font-medium text-right">Wagered</th>}
+                    {!demo && <th className="px-4 py-3 font-medium text-right">Profit</th>}
+                    {!demo && <th className="px-4 py-3 font-medium text-right">ROI</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1089,13 +1110,17 @@ export default function Stats() {
                       <td className="px-4 py-3 text-right font-mono">{sport.wins + sport.losses + sport.pushes}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.wins}-{sport.losses}{sport.pushes > 0 ? `-${sport.pushes}` : ''}</td>
                       <td className="px-4 py-3 text-right font-mono">{sport.winRate.toFixed(1)}%</td>
-                      <td className="px-4 py-3 text-right font-mono">{moneyOrHidden(sport.totalWagered)}</td>
+                      {!demo && <td className="px-4 py-3 text-right font-mono">{moneyOrHidden(sport.totalWagered)}</td>}
+                      {!demo && (
                       <td className={`px-4 py-3 text-right font-mono font-bold ${sport.profit != null && sport.profit > 0 ? 'text-chart-1' : sport.profit != null && sport.profit < 0 ? 'text-chart-2' : ''}`}>
                         {moneyOrHidden(sport.profit, true)}
                       </td>
+                      )}
+                      {!demo && (
                       <td className={`px-4 py-3 text-right font-mono ${sport.roi != null && sport.roi > 0 ? 'text-chart-1' : sport.roi != null && sport.roi < 0 ? 'text-chart-2' : ''}`}>
                         {roiOrHidden(sport.roi)}
                       </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

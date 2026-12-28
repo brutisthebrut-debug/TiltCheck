@@ -36,6 +36,19 @@ describe("StatsShareCard process brag", () => {
     expect(screen.getByText(/Not real results or proof/)).toBeTruthy()
   })
 
+  it("fictional cards headline process only, never Net Profit, ROI, or bankroll money", () => {
+    const landscape = render(<StatsShareCard data={{ ...data, fictional: true }} />)
+    expect(landscape.container.textContent).toContain("Fictional demo data")
+    expect(landscape.container.textContent).toContain("Calibration Spread")
+    expect(landscape.container.textContent).toContain("Decisions Settled")
+    expect(landscape.container.textContent).not.toMatch(/net profit|\broi\b|bankroll|wagered|\$/i)
+    landscape.unmount()
+    const portrait = render(<StatsShareCardPortrait data={{ ...data, fictional: true }} />)
+    expect(portrait.container.textContent).toContain("Fictional demo data")
+    expect(portrait.container.textContent).toContain("Calibration Spread")
+    expect(portrait.container.textContent).not.toMatch(/net profit|\broi\b|bankroll|wagered|\$/i)
+  })
+
   it("does not label a real tape fictional", () => {
     const { unmount } = render(<StatsShareCard data={data} />)
     expect(screen.queryByTestId("share-fictional-label")).toBeNull()
