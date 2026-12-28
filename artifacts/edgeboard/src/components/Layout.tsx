@@ -233,8 +233,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto" style={{ paddingBottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}>
-        <div className="mx-auto max-w-5xl p-4 md:p-8 md:pb-8">
+      <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ paddingBottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}>
+        <div className="mx-auto w-full min-w-0 max-w-5xl p-4 md:p-8 md:pb-8">
           {children}
         </div>
       </main>

@@ -158,8 +158,8 @@ export default function Parlays() {
         </div>
 
         <Card className="overflow-hidden bg-card hidden sm:block">
-          <div className="overflow-x-auto">
-            <Table>
+          <div className="max-w-full overflow-x-auto overscroll-x-contain" data-testid="scroll-parlays-table">
+            <Table className="min-w-[820px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>

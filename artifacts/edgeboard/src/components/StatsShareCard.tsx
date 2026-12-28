@@ -22,6 +22,12 @@ const C = {
   mutedDark:  "#50566e",
 } as const
 
+function alpha(hex: string, opacity: number): string {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return `rgba(0, 212, 255, ${opacity})`
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`
+}
+
 export interface StatsCardData {
   displayName: string
   avatarColor: string
@@ -31,6 +37,7 @@ export interface StatsCardData {
   losses: number
   pushes: number
   filterLabel: string
+  fictional?: boolean
 }
 
 export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCardData }>(
@@ -54,31 +61,13 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
       >
         {/* ── Background grid decoration ─────────────────────────────────── */}
         <div style={{
-          position: "absolute", inset: 0,
+          position: "absolute", inset: 0, zIndex: 0,
           backgroundImage: `
-            linear-gradient(${C.border}33 1px, transparent 1px),
-            linear-gradient(90deg, ${C.border}33 1px, transparent 1px)
+            linear-gradient(${alpha(C.border, 0.2)} 1px, transparent 1px),
+            linear-gradient(90deg, ${alpha(C.border, 0.2)} 1px, transparent 1px)
           `,
           backgroundSize: "60px 60px",
           opacity: 0.5,
-        }} />
-
-        {/* ── Cyan glow blob top-left ────────────────────────────────────── */}
-        <div style={{
-          position: "absolute", top: -120, left: -80,
-          width: 480, height: 480,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${C.primary}18 0%, transparent 70%)`,
-          pointerEvents: "none",
-        }} />
-
-        {/* ── Pink glow blob bottom-right ────────────────────────────────── */}
-        <div style={{
-          position: "absolute", bottom: -140, right: -100,
-          width: 500, height: 500,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${C.pink}14 0%, transparent 70%)`,
-          pointerEvents: "none",
         }} />
 
         {/* ── Content container ─────────────────────────────────────────── */}
@@ -113,19 +102,28 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
                 marginLeft: 6,
                 padding: "2px 8px",
                 borderRadius: 6,
-                background: `${C.primary}20`,
-                border: `1px solid ${C.primary}40`,
+                background: `${alpha(C.primary, 0.12)}`,
+                border: `1px solid ${alpha(C.primary, 0.25)}`,
                 fontSize: 11, fontWeight: 600, color: C.primary,
                 letterSpacing: "0.3px",
               }}>EdgeBoard</span>
             </div>
+
+            {data.fictional && (
+              <span data-testid="share-fictional-label" style={{
+                marginLeft: 6, padding: "3px 10px", borderRadius: 6,
+                background: alpha(C.amber, 0.16), border: `1px solid ${alpha(C.amber, 0.55)}`,
+                fontSize: 11, fontWeight: 800, color: C.amber, letterSpacing: "0.8px",
+                textTransform: "uppercase",
+              }}>Fictional demo data</span>
+            )}
 
             {/* Filter context */}
             {data.filterLabel !== "All time" && (
               <div style={{
                 padding: "4px 14px",
                 borderRadius: 20,
-                background: `${C.border}cc`,
+                background: `${alpha(C.border, 0.8)}`,
                 border: `1px solid ${C.border}`,
                 fontSize: 13, fontWeight: 500, color: C.muted,
                 letterSpacing: "0.1px",
@@ -142,7 +140,7 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
               display: "flex", alignItems: "center", justifyContent: "center",
               fontSize: 30, fontWeight: 800, color: "#fff",
               flexShrink: 0,
-              boxShadow: `0 0 0 3px ${C.bg}, 0 0 0 5px ${data.avatarColor}60`,
+              boxShadow: `0 0 0 3px ${C.bg}, 0 0 0 5px ${alpha(data.avatarColor, 0.38)}`,
             }}>{initial}</div>
             <div>
               <div style={{ fontSize: 32, fontWeight: 800, color: C.fg, letterSpacing: "-0.8px", lineHeight: 1.1 }}>
@@ -193,7 +191,7 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
             display: "flex", alignItems: "center", justifyContent: "space-between",
           }}>
             <span style={{ fontSize: 13, color: C.mutedDark, letterSpacing: "0.2px" }}>
-              Amounts hidden. Graded on process, not picks.
+              {data.fictional ? "Fictional demo data. Not real results or proof. Amounts hidden." : "Amounts hidden. Graded on process, not picks."}
             </span>
             <span style={{ fontSize: 12, color: C.mutedDark, fontFamily: "'Space Mono', monospace" }}>
               TiltCheck
@@ -228,31 +226,13 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
       >
         {/* ── Background grid decoration ─────────────────────────────────── */}
         <div style={{
-          position: "absolute", inset: 0,
+          position: "absolute", inset: 0, zIndex: 0,
           backgroundImage: `
-            linear-gradient(${C.border}33 1px, transparent 1px),
-            linear-gradient(90deg, ${C.border}33 1px, transparent 1px)
+            linear-gradient(${alpha(C.border, 0.2)} 1px, transparent 1px),
+            linear-gradient(90deg, ${alpha(C.border, 0.2)} 1px, transparent 1px)
           `,
           backgroundSize: "72px 72px",
           opacity: 0.5,
-        }} />
-
-        {/* ── Cyan glow blob top ─────────────────────────────────────────── */}
-        <div style={{
-          position: "absolute", top: -220, left: -140,
-          width: 760, height: 760,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${C.primary}18 0%, transparent 70%)`,
-          pointerEvents: "none",
-        }} />
-
-        {/* ── Pink glow blob bottom ──────────────────────────────────────── */}
-        <div style={{
-          position: "absolute", bottom: -260, right: -160,
-          width: 800, height: 800,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${C.pink}14 0%, transparent 70%)`,
-          pointerEvents: "none",
         }} />
 
         {/* ── Content container ─────────────────────────────────────────── */}
@@ -285,19 +265,28 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
                 marginLeft: 4,
                 padding: "6px 16px",
                 borderRadius: 10,
-                background: `${C.primary}20`,
-                border: `2px solid ${C.primary}40`,
+                background: `${alpha(C.primary, 0.12)}`,
+                border: `2px solid ${alpha(C.primary, 0.25)}`,
                 fontSize: 20, fontWeight: 600, color: C.primary,
                 letterSpacing: "0.4px",
               }}>EdgeBoard</span>
             </div>
+
+            {data.fictional && (
+              <div data-testid="share-fictional-label" style={{
+                padding: "8px 22px", borderRadius: 10,
+                background: alpha(C.amber, 0.16), border: `2px solid ${alpha(C.amber, 0.55)}`,
+                fontSize: 20, fontWeight: 800, color: C.amber, letterSpacing: "1.6px",
+                textTransform: "uppercase",
+              }}>Fictional demo data</div>
+            )}
 
             {/* Filter context */}
             {data.filterLabel !== "All time" && (
               <div style={{
                 padding: "8px 26px",
                 borderRadius: 32,
-                background: `${C.border}cc`,
+                background: `${alpha(C.border, 0.8)}`,
                 border: `1px solid ${C.border}`,
                 fontSize: 22, fontWeight: 500, color: C.muted,
                 letterSpacing: "0.1px",
@@ -317,7 +306,7 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
               display: "flex", alignItems: "center", justifyContent: "center",
               fontSize: 68, fontWeight: 800, color: "#fff",
               flexShrink: 0,
-              boxShadow: `0 0 0 6px ${C.bg}, 0 0 0 10px ${data.avatarColor}60`,
+              boxShadow: `0 0 0 6px ${C.bg}, 0 0 0 10px ${alpha(data.avatarColor, 0.38)}`,
             }}>{initial}</div>
             <div>
               <div style={{ fontSize: 60, fontWeight: 800, color: C.fg, letterSpacing: "-1.4px", lineHeight: 1.1 }}>
@@ -374,7 +363,7 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
             display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
           }}>
             <span style={{ fontSize: 26, color: C.mutedDark, letterSpacing: "0.2px" }}>
-              Amounts hidden. Graded on process, not picks.
+              {data.fictional ? "Fictional demo data. Not real results or proof. Amounts hidden." : "Amounts hidden. Graded on process, not picks."}
             </span>
             <span style={{ fontSize: 22, color: C.mutedDark, fontFamily: "'Space Mono', monospace" }}>
               TiltCheck
@@ -412,16 +401,6 @@ function PortraitMetricCard({
       position: "relative",
       overflow: "hidden",
     }}>
-      {/* Glow blob behind big value */}
-      {glow && (
-        <div style={{
-          position: "absolute", top: -40, right: -40,
-          width: 220, height: 220,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${glow}18 0%, transparent 70%)`,
-          pointerEvents: "none",
-        }} />
-      )}
       <div style={{ fontSize: 22, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "2px" }}>
         {label}
       </div>
@@ -430,7 +409,7 @@ function PortraitMetricCard({
         fontFamily: "'Space Mono', 'Courier New', monospace",
         lineHeight: 1.1,
         letterSpacing: "-2px",
-        textShadow: glow ? `0 0 40px ${glow}60` : undefined,
+        textShadow: glow ? `0 0 40px ${alpha(glow, 0.38)}` : undefined,
       }}>
         {value}
       </div>
@@ -467,16 +446,6 @@ function MetricCard({
       position: "relative",
       overflow: "hidden",
     }}>
-      {/* Glow blob behind big value */}
-      {glow && (
-        <div style={{
-          position: "absolute", top: -20, right: -20,
-          width: 120, height: 120,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${glow}18 0%, transparent 70%)`,
-          pointerEvents: "none",
-        }} />
-      )}
       <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "1px" }}>
         {label}
       </div>
@@ -485,7 +454,7 @@ function MetricCard({
         fontFamily: "'Space Mono', 'Courier New', monospace",
         lineHeight: 1.1,
         letterSpacing: "-1px",
-        textShadow: glow ? `0 0 24px ${glow}60` : undefined,
+        textShadow: glow ? `0 0 24px ${alpha(glow, 0.38)}` : undefined,
       }}>
         {value}
       </div>

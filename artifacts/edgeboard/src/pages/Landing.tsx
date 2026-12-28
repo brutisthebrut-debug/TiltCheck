@@ -17,7 +17,7 @@ const BEATS = [
 function DashboardMock() {
   return (
     <div className="relative w-full max-w-3xl overflow-hidden rounded-xl border border-primary/40 bg-card/80 text-left shadow-[0_0_80px_-20px_hsl(var(--primary)/0.4)]" data-testid="card-demo-mock">
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-primary/5 to-transparent" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-tr from-primary/5 to-transparent" />
       <div className="relative z-10 flex items-center gap-2 border-b border-border/60 bg-background/50 px-4 py-2.5 backdrop-blur-sm">
         <span className="h-2.5 w-2.5 rounded-full bg-destructive/70" />
         <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
@@ -27,7 +27,7 @@ function DashboardMock() {
           Fictional demo data
         </span>
       </div>
-      <div className="space-y-4 p-4 md:p-5">
+      <div className="relative z-10 space-y-4 p-4 md:p-5">
         <div className="flex flex-wrap items-center gap-2" data-testid="receipt-theatre">
           <span className="rotate-[-2deg] rounded border-2 border-primary px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-primary motion-safe:transition-transform">Locked before kickoff</span>
           <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Fictional receipt · Best Pass · Sound Loss · Sharpest Read</span>
@@ -96,8 +96,7 @@ export default function Landing() {
       </header>
 
       <main className="flex-1">
-        <section className="relative flex flex-col items-center px-6 pb-10 pt-14 text-center">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.14),transparent_60%)]" />
+        <section className="relative flex flex-col items-center overflow-hidden px-6 pb-10 pt-14 text-center">
           <div className="relative mb-6 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs uppercase tracking-widest text-primary">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-primary opacity-60" />
