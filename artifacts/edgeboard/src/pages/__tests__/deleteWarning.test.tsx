@@ -136,29 +136,11 @@ beforeEach(() => {
 // ── BetDetail ────────────────────────────────────────────────────────────────
 
 describe("BetDetail delete warning", () => {
-  it("settled won bet: dialog states the original impact and the reversal amount", async () => {
+  it("settled bet: no delete button, ever-settled lock card instead", async () => {
     betData = makeBet({ status: "won", actualPayout: 190.91 })
     renderPage(BetDetail)
-
-    fireEvent.click(screen.getByTestId("button-delete-bet"))
-    await waitFor(() => expect(screen.getByTestId("text-delete-impact")).toBeTruthy())
-
-    const impact = screen.getByTestId("text-delete-impact").textContent!
-    // moved by +$90.91, so the balance will change by −$90.91
-    expect(impact).toContain("+$90.91")
-    expect(impact).toContain("−$90.91")
-    expect(impact).toContain("correction entry")
-    expect(impact).toContain("can't be undone")
-  })
-
-  it("settled lost bet: reversal gives the stake back (+)", async () => {
-    betData = makeBet({ status: "lost", actualPayout: 0 })
-    renderPage(BetDetail)
-
-    fireEvent.click(screen.getByTestId("button-delete-bet"))
-    const impact = (await screen.findByTestId("text-delete-impact")).textContent!
-    expect(impact).toContain("−$100") // it moved the bankroll down by the stake
-    expect(impact).toContain("+$100") // deleting gives it back
+    expect(screen.queryByTestId("button-delete-bet")).toBeNull()
+    expect(screen.getByTestId("text-ever-settled-locked").textContent).toContain("stays on your tape permanently")
   })
 
   it("pending bet: dialog says the balance doesn't change", async () => {
@@ -171,17 +153,15 @@ describe("BetDetail delete warning", () => {
     expect(impact).not.toContain("correction entry")
   })
 
-  it("push: dialog says the wash won't change the balance", async () => {
+  it("push is settled: no delete button", async () => {
     betData = makeBet({ status: "push", actualPayout: 100 })
     renderPage(BetDetail)
-
-    fireEvent.click(screen.getByTestId("button-delete-bet"))
-    const impact = (await screen.findByTestId("text-delete-impact")).textContent!
-    expect(impact).toContain("won't change")
+    expect(screen.queryByTestId("button-delete-bet")).toBeNull()
+    expect(screen.getByTestId("text-ever-settled-locked")).toBeTruthy()
   })
 
   it("confirming actually fires the delete; nothing fires before that", async () => {
-    betData = makeBet({ status: "won", actualPayout: 190.91 })
+    betData = makeBet()
     renderPage(BetDetail)
 
     fireEvent.click(screen.getByTestId("button-delete-bet"))
@@ -202,15 +182,11 @@ describe("BetDetail delete warning", () => {
 // ── ParlayDetail ─────────────────────────────────────────────────────────────
 
 describe("ParlayDetail delete warning", () => {
-  it("settled won parlay: dialog states the reversal amount", async () => {
+  it("settled parlay: no delete button, lock card instead", async () => {
     parlayData = makeParlay({ status: "won", actualPayout: 91 })
     renderPage(ParlayDetail)
-
-    fireEvent.click(screen.getByTestId("button-delete-parlay"))
-    const impact = (await screen.findByTestId("text-delete-impact")).textContent!
-    expect(impact).toContain("+$66")
-    expect(impact).toContain("−$66")
-    expect(impact).toContain("correction entry")
+    expect(screen.queryByTestId("button-delete-parlay")).toBeNull()
+    expect(screen.getByTestId("text-ever-settled-locked")).toBeTruthy()
   })
 
   it("pending parlay: dialog says the balance doesn't change, confirm fires delete", async () => {

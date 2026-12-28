@@ -6,6 +6,7 @@ import { isValidAmericanOdds } from "../lib/odds";
 import { BADGE_DEFINITIONS } from "../lib/badges";
 import { requireProfile } from "../middlewares/auth";
 import { userScopeCondition, getSocialUsers } from "../lib/scope";
+import { crewSortError } from "../lib/crewOrdering";
 
 const router: IRouter = Router();
 
@@ -124,6 +125,8 @@ router.get("/workspace", async (req, res): Promise<void> => {
 // settled straight bets AND parlays (won/lost/push), dead-zone-odds rows
 // excluded, and the same settledAt window (week/month/all).
 router.get("/workspace/compare", requireProfile, async (req, res): Promise<void> => {
+  const sortError = crewSortError(req.query as Record<string, unknown>);
+  if (sortError) { res.status(400).json({ error: sortError }); return; }
   const query = CompareWorkspaceMembersQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
@@ -202,6 +205,8 @@ router.get("/workspace/compare", requireProfile, async (req, res): Promise<void>
 // Settled plays only decide the ranking; pending plays surface as inPlayCount.
 // Dead-zone-odds rows are excluded exactly like the stats endpoints do.
 router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<void> => {
+  const sortError = crewSortError(req.query as Record<string, unknown>);
+  if (sortError) { res.status(400).json({ error: sortError }); return; }
   const query = GetWorkspaceLeaderboardQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });

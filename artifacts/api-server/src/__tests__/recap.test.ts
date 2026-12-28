@@ -149,7 +149,8 @@ describe("computeWeeklyRecap", () => {
     const boUpset = bet({ userId: 2, odds: 320, actualPayout: "420", stake: "100", pick: "Dog ML", reasoningQuality: "sound", confidenceScore: 4 });
     const boLucky = bet({ userId: 2, odds: 400, actualPayout: "500", stake: "100", pick: "Lucky flawed", reasoningQuality: "flawed", confidenceScore: 2 });
     const boBeat = bet({ userId: 2, status: "lost", actualPayout: "0", stake: "500", pick: "Lock of the week", reasoningQuality: "sound", confidenceScore: 7 });
-    const r = recap([ariWin, ariLoss, boUpset, boBeat, boLucky]);
+    const ariThird = bet({ reasoningQuality: "sound", confidenceScore: 6, pick: "Third graded" });
+    const r = recap([ariWin, ariLoss, ariThird, boUpset, boBeat, boLucky]);
     expect(r.crew.winner?.userName).toBe("Ari");
     expect(r.crew.winner?.profit).toBeNull();
     expect(r.crew.biggestUpset?.userName).toBe("Bo");
@@ -237,7 +238,37 @@ describe("GET /stats/recap", () => {
     expect(res.body.weekEnd).toBe("2026-07-12");
     expect(res.body.personal.wins).toBe(1);
     expect(res.body.personal.profit).toBeCloseTo(90.91, 2);
+    // One settled play is below the crown floor: no Sharpest title yet.
+    expect(res.body.crew.winner).toBeNull();
+  });
+
+  it("rolling 28-day crown counts prior-week plays loaded by the route", async () => {
+    const user = await createUser();
+    const rows = ["2026-06-20T02:00:00Z", "2026-06-27T02:00:00Z", "2026-07-08T02:00:00Z"].map(
+      (settledAt) => ({
+        userId: user.id,
+        sport: "NBA",
+        event: "Celtics @ Knicks",
+        pick: "Celtics -3",
+        betType: "spread",
+        odds: -110,
+        stake: "100",
+        potentialPayout: "190.91",
+        actualPayout: "190.91",
+        confidenceScore: 6,
+        reasoningQuality: "sound",
+        sportsbook: "Test",
+        gameDate: "2026-07-07",
+        status: "won",
+        settledAt: new Date(settledAt),
+      }),
+    );
+    await db.insert(betsTable).values(rows);
+    const res = await request(app).get("/api/stats/recap?weekStart=2026-07-06");
+    expect(res.status).toBe(200);
+    expect(res.body.personal.settledCount).toBe(1);
     expect(res.body.crew.winner.userId).toBe(user.id);
+    expect(res.body.crew.winner.wins).toBe(3);
   });
 
   it("rejects unfinished weeks and garbage dates", async () => {

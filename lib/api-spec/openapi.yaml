@@ -511,12 +511,14 @@ paths:
     post:
       operationId: createCrewChallenge
       tags: [crews]
-      summary: Start a new weekly challenge for the crew (owner only)
+      summary: Start a new 14-day challenge for the crew (owner only)
       description: >
-        Owner only. Creates a challenge that runs from today through the next
-        7 days. Only one challenge can be active at a time per crew (409
-        `challenge_active` when one is already running). Free crews can run
-        challenges; Pro unlocks per-challenge historical analytics.
+        Owner only. Creates a 14-day challenge (two weekends) starting today.
+        Only one challenge can be active at a time per crew (409
+        `challenge_active`). After a challenge ends or is cancelled, a
+        two-full-day rematch cooldown applies (409 `challenge_cooldown`
+        with `earliestStart`). Crown needs 3+ settled plays, no tie.
+        Free crews can run challenges; Pro unlocks historical analytics.
       parameters:
         - name: id
           in: path
@@ -2597,6 +2599,9 @@ components:
           description: Append-only correction history, visible only to the owner. Empty for other viewers.
           items:
             $ref: "#/components/schemas/CorrectionNote"
+        correctionCount:
+          type: integer
+          description: Number of append-only corrections. Crew-visible honesty receipt; correction text stays owner-only.
         sportsbook:
           type: ["string", "null"]
         promoNote:
@@ -2607,7 +2612,7 @@ components:
           type: ["string", "null"]
         missReason:
           type: ["string", "null"]
-      required: [id, userId, sport, event, betType, pick, odds, stake, potentialPayout, status, gameDate, confidenceScore, createdAt, firstSettledAt, correctionNotes]
+      required: [id, userId, sport, event, betType, pick, odds, stake, potentialPayout, status, gameDate, confidenceScore, createdAt, firstSettledAt, correctionNotes, correctionCount]
 
     CorrectionNote:
       type: object
@@ -2779,6 +2784,9 @@ components:
           description: Append-only correction history, visible only to the owner. Empty for other viewers.
           items:
             $ref: "#/components/schemas/CorrectionNote"
+        correctionCount:
+          type: integer
+          description: Number of append-only corrections. Crew-visible honesty receipt; correction text stays owner-only.
         sportsbook:
           type: ["string", "null"]
         promoNote:
@@ -2789,7 +2797,7 @@ components:
           type: ["string", "null"]
         missReason:
           type: ["string", "null"]
-      required: [id, userId, name, stake, odds, potentialPayout, status, legs, confidenceScore, createdAt, firstSettledAt, correctionNotes]
+      required: [id, userId, name, stake, odds, potentialPayout, status, legs, confidenceScore, createdAt, firstSettledAt, correctionNotes, correctionCount]
 
     ParlayLeg:
       type: object

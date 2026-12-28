@@ -7,6 +7,7 @@ import { generateInviteCode, resolveActiveCrewId } from "../lib/crews";
 import { logger } from "../lib/logger";
 import { computeChallengeStandings, maybeCloseChallenge, CREATABLE_CHALLENGE_METRICS, isLegacyChallengeMetric, redactChallengeStandingsForViewer } from "../lib/challengeStandings";
 import { dayOf } from "../lib/recap";
+import { CHALLENGE_WINDOW_DAYS, rematchCooldownActive, rematchEarliestStart } from "../lib/crewOrdering";
 
 const router: IRouter = Router();
 
@@ -585,7 +586,7 @@ function formatChallenge(
   };
 }
 
-// POST /crews/:id/challenges — owner creates a 7-day challenge
+// POST /crews/:id/challenges — owner creates a 14-day (two-weekend) challenge
 router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<void> => {
   const crewId = parseInt(String(req.params.id), 10);
   if (isNaN(crewId)) { res.status(400).json({ error: "Invalid crew id" }); return; }
@@ -611,7 +612,7 @@ router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<v
 
   const endDate = (() => {
     const d = new Date(`${today}T00:00:00.000Z`);
-    d.setUTCDate(d.getUTCDate() + 6); // 7-day window (today is day 1)
+    d.setUTCDate(d.getUTCDate() + CHALLENGE_WINDOW_DAYS - 1); // today is day 1
     return dayOf(d);
   })();
 
@@ -638,10 +639,35 @@ router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<v
     }
   }
 
+  // Rematch cooldown: two full days after the last challenge ended or was
+  // cancelled before the next can start. Losing or declining is never met
+  // with an immediate re-invite; a post-loss restart is a chase cue.
+  const cooldownBase = (c: typeof crewChallengesTable.$inferSelect): string | null => {
+    if (c.closedAt == null) return null;
+    const closedDay = dayOf(c.closedAt);
+    return closedDay <= c.endDate ? closedDay : c.endDate;
+  };
+  const [lastClosed] = await db
+    .select()
+    .from(crewChallengesTable)
+    .where(and(eq(crewChallengesTable.crewId, crewId), sql`${crewChallengesTable.closedAt} is not null`))
+    .orderBy(desc(crewChallengesTable.closedAt))
+    .limit(1);
+  const lastBase = lastClosed ? cooldownBase(lastClosed) : null;
+  if (rematchCooldownActive(today, lastBase)) {
+    res.status(409).json({
+      error: "challenge_cooldown",
+      message: `Rematch cooldown: the next challenge can start ${rematchEarliestStart(lastBase!)}. Two full days off after a challenge ends, no instant re-invite.`,
+      earliestStart: rematchEarliestStart(lastBase!),
+    });
+    return;
+  }
+
   type CreateOutcome =
     | { kind: "not_member" }
     | { kind: "not_owner" }
     | { kind: "challenge_active" }
+    | { kind: "challenge_cooldown"; earliestStart: string }
     | { kind: "created"; challenge: typeof crewChallengesTable.$inferSelect };
 
   let outcome: CreateOutcome;
@@ -678,6 +704,19 @@ router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<v
         .limit(1);
       if (open) return { kind: "challenge_active" };
 
+      // Recheck cooldown inside the crew lock (a cancel may have landed
+      // between the pre-check and here).
+      const [closedInTx] = await tx
+        .select()
+        .from(crewChallengesTable)
+        .where(and(eq(crewChallengesTable.crewId, crewId), sql`${crewChallengesTable.closedAt} is not null`))
+        .orderBy(desc(crewChallengesTable.closedAt))
+        .limit(1);
+      const txBase = closedInTx ? cooldownBase(closedInTx) : null;
+      if (rematchCooldownActive(today, txBase)) {
+        return { kind: "challenge_cooldown", earliestStart: rematchEarliestStart(txBase!) };
+      }
+
       const [challenge] = await tx
         .insert(crewChallengesTable)
         .values({
@@ -712,6 +751,14 @@ router.post("/crews/:id/challenges", requireProfile, async (req, res): Promise<v
   }
   if (outcome.kind === "challenge_active") {
     res.status(409).json({ error: "challenge_active", message: "A challenge is already running. Cancel it or wait for it to close." });
+    return;
+  }
+  if (outcome.kind === "challenge_cooldown") {
+    res.status(409).json({
+      error: "challenge_cooldown",
+      message: `Rematch cooldown: the next challenge can start ${outcome.earliestStart}. Two full days off after a challenge ends, no instant re-invite.`,
+      earliestStart: outcome.earliestStart,
+    });
     return;
   }
 
@@ -864,7 +911,18 @@ router.delete("/crews/:id/challenges/:challengeId", requireProfile, async (req, 
     return;
   }
 
-  await db.delete(crewChallengesTable).where(eq(crewChallengesTable.id, challengeId));
+  // Cancel seals the row instead of deleting it: history stays honest and
+  // the rematch cooldown has a tombstone to measure from. Deleting the row
+  // would let cancel-and-restart spam bypass the cooldown entirely.
+  const [cancelled] = await db
+    .update(crewChallengesTable)
+    .set({ closedAt: new Date(), winnerId: null, winnerValue: null })
+    .where(and(eq(crewChallengesTable.id, challengeId), isNull(crewChallengesTable.closedAt)))
+    .returning({ id: crewChallengesTable.id });
+  if (!cancelled) {
+    res.status(409).json({ error: "challenge_closed", message: "This challenge already closed — it can't be cancelled." });
+    return;
+  }
   res.status(204).end();
 });
 

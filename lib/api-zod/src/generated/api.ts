@@ -546,7 +546,8 @@ export const ListBetsResponseItem = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 export const ListBetsResponse = zod.array(ListBetsResponseItem)
 
@@ -608,7 +609,8 @@ export const CreateBetResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -643,7 +645,8 @@ export const GetBetResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -702,7 +705,8 @@ export const UpdateBetResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -761,7 +765,8 @@ export const SettleBetResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -797,7 +802,8 @@ export const UnsettleBetResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -849,7 +855,8 @@ export const ListParlaysResponseItem = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 export const ListParlaysResponse = zod.array(ListParlaysResponseItem)
 
@@ -922,7 +929,8 @@ export const CreateParlayResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -963,7 +971,8 @@ export const GetParlayResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1018,7 +1027,8 @@ export const UpdateParlayResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1079,7 +1089,8 @@ export const UpdateParlayLegResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1121,7 +1132,8 @@ export const RecomputeParlayOddsResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1181,7 +1193,8 @@ export const SettleParlayResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1223,7 +1236,8 @@ export const UnsettleParlayResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })
 
 
@@ -1265,7 +1279,8 @@ export const GetNeedsSettlingResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 })),
   "parlays": zod.array(zod.object({
   "id": zod.number(),
@@ -1297,7 +1312,8 @@ export const GetNeedsSettlingResponse = zod.object({
   "promoNote": zod.string().nullish(),
   "reasoningQuality": zod.string().nullish(),
   "whatHappened": zod.string().nullish(),
-  "missReason": zod.string().nullish()
+  "missReason": zod.string().nullish(),
+  "correctionCount": zod.number()
 }))
 })
 

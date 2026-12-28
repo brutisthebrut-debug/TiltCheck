@@ -69,8 +69,10 @@ function flavorLine(e: LeaderboardEntry): string {
   return bits.join(" · ")
 }
 
-function RankBadge({ rank }: { rank: number }) {
-  if (rank === 1)
+function RankBadge({ rank, crowned }: { rank: number; crowned: boolean }) {
+  // Crown needs a real sample (3+ settled) and no tie at the top: one
+  // perfect play is a story, not a title.
+  if (rank === 1 && crowned)
     return (
       <span className="h-8 w-8 shrink-0 rounded-full bg-yellow-500/20 border border-yellow-500 glow-amber flex items-center justify-center">
         <Crown className="h-4 w-4 text-yellow-500 drop-shadow-[0_0_8px_rgba(234,179,8,0.8)]" />
@@ -279,11 +281,24 @@ export default function Workspace() {
               <CardTitle className="text-base">Crew Rankings</CardTitle>
             </div>
             <CardDescription>
-              Sharpest only. Ranked by calibration, review discipline, and sound calls. Amounts hidden. Roast the rationale, not the bankroll.
+              Sharpest only. Ranked by calibration, review discipline, and sound calls. Amounts hidden, and ordering never uses them. Crown needs 3+ settled plays, no tie. Roast the rationale, not the bankroll.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {[...board].sort(sharpestSort).map((e, i) => {
+            {(() => {
+              const sorted = [...board].sort(sharpestSort)
+              const top = sorted[0]
+              const tiedAtTop =
+                top != null &&
+                sorted.some(
+                  (e) =>
+                    e.userId !== top.userId && e.settledCount >= 3 &&
+                    (e.calibrationScore ?? -1) === (top.calibrationScore ?? -1) &&
+                    (e.postmortemRate ?? -1) === (top.postmortemRate ?? -1) &&
+                    (e.soundRate ?? -1) === (top.soundRate ?? -1),
+                )
+              const crowned = top != null && top.settledCount >= 3 && !tiedAtTop
+              return sorted.map((e, i) => {
               const isYou = e.userId === activeUser?.id
               const isSelected = e.userId === selectedId
               const clickable = !isYou
@@ -303,7 +318,7 @@ export default function Workspace() {
                     isYou ? "ring-1 ring-primary/50" : ""
                   }`}
                 >
-                  <RankBadge rank={displayRank} />
+                  <RankBadge rank={displayRank} crowned={crowned} />
                   <span
                     className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-sm font-bold text-white"
                     style={{ backgroundColor: e.avatarColor }}
@@ -351,7 +366,8 @@ export default function Workspace() {
                     </>
                 </button>
               )
-            })}
+              })
+            })()}
           </CardContent>
         </Card>
       )}

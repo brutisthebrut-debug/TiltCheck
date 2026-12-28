@@ -573,3 +573,104 @@ describe("beta email allowlist", () => {
     createdUserIds.push(res.body.id);
   });
 });
+
+
+describe("delete-relog lock and correction visibility (Dec 27 hardening)", () => {
+  it("pending never-settled bet can be deleted; ever-settled cannot, even after unsettle", async () => {
+    const user = await createLinkedUser();
+    const pending = await createBet(user);
+    const delPending = await request(app).delete(`/api/bets/${pending.id}`);
+    expect(delPending.status).toBe(204);
+
+    const bet = await createBet(user, { rationale: "why" });
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    const delSettled = await request(app).delete(`/api/bets/${bet.id}`);
+    expect(delSettled.status).toBe(409);
+    expect(delSettled.body.error).toBe("ever_settled_locked");
+
+    await request(app).post(`/api/bets/${bet.id}/unsettle`).send({});
+    const delReopened = await request(app).delete(`/api/bets/${bet.id}`);
+    expect(delReopened.status).toBe(409);
+    const fetched = await request(app).get(`/api/bets/${bet.id}`);
+    expect(fetched.status).toBe(200);
+  });
+
+  it("ever-settled parlay cannot be deleted", async () => {
+    const user = await createLinkedUser();
+    const parlay = await createParlay(user);
+    await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "won" });
+    const res = await request(app).delete(`/api/parlays/${parlay.id}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("ever_settled_locked");
+  });
+
+  it("crew sees correctionCount, never correction text or rationale", async () => {
+    const owner = await createLinkedUser();
+    const bet = await createBet(owner, { rationale: "private why" });
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    await request(app).post(`/api/bets/${bet.id}/corrections`).send({ note: "private correction" });
+
+    const [row] = await db.select().from(betsTable).where(inArray(betsTable.id, [bet.id]));
+    const crewView = formatBet(row, "Owner", owner.id + 999);
+    expect(crewView.correctionCount).toBe(1);
+    expect(crewView.correctionNotes).toEqual([]);
+    expect(crewView.rationale).toBeNull();
+    const ownerView = formatBet(row, "Owner", owner.id);
+    expect(ownerView.correctionCount).toBe(1);
+    expect(ownerView.correctionNotes).toHaveLength(1);
+  });
+
+  it("amount-derived sort and crew stake filters are rejected", async () => {
+    const user = await createLinkedUser();
+    currentClerkUserId = user.clerkUserId;
+    const sorted = await request(app).get("/api/bets?sort=profit");
+    expect(sorted.status).toBe(400);
+    const crewStake = await request(app).get("/api/bets?stakeMin=10");
+    expect(crewStake.status).toBe(400);
+    const ownStake = await request(app).get(`/api/bets?userId=${user.id}&stakeMin=10`);
+    expect(ownStake.status).toBe(200);
+  });
+});
+
+
+describe("unsettle cannot rewrite the play (checker Dec 27)", () => {
+  it("bet identity and financial fields stay locked after unsettle; tags stay editable", async () => {
+    const user = await createLinkedUser();
+    const bet = await createBet(user, { rationale: "why" });
+    await request(app).patch(`/api/bets/${bet.id}/settle`).send({ status: "lost" });
+    await request(app).post(`/api/bets/${bet.id}/unsettle`).send({});
+    for (const body of [{ pick: "Other ML" }, { odds: 150 }, { stake: 999 }, { event: "Other Game" }]) {
+      const res = await request(app).patch(`/api/bets/${bet.id}`).send(body);
+      expect(res.status).toBe(409);
+    }
+    const tags = await request(app).patch(`/api/bets/${bet.id}`).send({ tags: ["reviewed"] });
+    expect(tags.status).toBe(200);
+  });
+
+  it("parlay stake and legs stay locked after unsettle", async () => {
+    const user = await createLinkedUser();
+    const parlay = await createParlay(user);
+    const fetched = await request(app).get(`/api/parlays/${parlay.id}`);
+    const legId = fetched.body.legs[0].id;
+    await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "won" });
+    await request(app).post(`/api/parlays/${parlay.id}/unsettle`).send({});
+    const stake = await request(app).patch(`/api/parlays/${parlay.id}`).send({ stake: 999 });
+    expect(stake.status).toBe(409);
+    const leg = await request(app).patch(`/api/parlays/${parlay.id}/legs/${legId}`).send({ odds: 200 });
+    expect(leg.status).toBe(409);
+    const recompute = await request(app).post(`/api/parlays/${parlay.id}/recompute-odds`).send({});
+    expect(recompute.status).toBe(409);
+  });
+
+  it("crew sees parlay correctionCount, never text", async () => {
+    const owner = await createLinkedUser();
+    const parlay = await createParlay(owner, { rationale: "private why" });
+    await request(app).patch(`/api/parlays/${parlay.id}/settle`).send({ status: "lost" });
+    await request(app).post(`/api/parlays/${parlay.id}/corrections`).send({ note: "private correction" });
+    const [row] = await db.select().from(parlaysTable).where(inArray(parlaysTable.id, [parlay.id]));
+    const crewView = await formatParlay(row, "Owner", owner.id + 999);
+    expect(crewView.correctionCount).toBe(1);
+    expect(crewView.correctionNotes).toEqual([]);
+    expect(crewView.rationale).toBeNull();
+  });
+});
