@@ -20,6 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ArrowLeft, Calendar, DollarSign, Brain, Check, X, Minus, Ban, Lock, AlertTriangle, RotateCcw, Lightbulb, Trash2 } from "lucide-react"
 import { SettleMoment, type SettleMomentData } from "@/components/SettleMoment"
 import { QueryErrorCard } from "@/components/QueryErrorCard"
+import { CorrectionComposer } from "@/components/CorrectionComposer"
 
 type SettleStatus = 'won' | 'lost' | 'push' | 'void'
 
@@ -337,6 +338,16 @@ export default function BetDetail() {
               )}
             </div>
             
+            <CorrectionComposer
+              kind="bet"
+              id={bet.id}
+              notes={bet.correctionNotes}
+              correctionCount={bet.correctionCount}
+              everSettled={isSettled || !!bet.firstSettledAt || (bet.correctionCount ?? 0) > 0}
+              isOwner={isOwner}
+              onAdded={invalidateBetQueries}
+            />
+
             {/* Post-game review (settled) */}
             {isSettled && (bet.reasoningQuality || bet.whatHappened || bet.missReason) && (
               <div className="space-y-3 pt-2 border-t">
