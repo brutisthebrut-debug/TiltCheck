@@ -15,6 +15,7 @@ import { Link } from "wouter"
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LineChart, Line } from "recharts"
 import { BarChart2, Plus, Lock, Lightbulb, CheckCircle2, XCircle, ArrowRight, Target, TrendingUp, Users, EyeOff, Share2, Download } from "lucide-react"
 import { StatsShareCard, StatsShareCardPortrait } from "@/components/StatsShareCard"
+import { DerivationSheets } from "@/components/DerivationSheets"
 import type { StatsCardData } from "@/components/StatsShareCard"
 import { exportAndShare, exportToClipboard, canCopyImage } from "@/lib/shareCard"
 import {
@@ -641,6 +642,8 @@ export default function Stats() {
           </Button>
         </div>
       </div>
+
+      <DerivationSheets activeUserId={activeUser?.id} />
 
       {/* Insight unlock progress banner */}
       {!hasEnoughData && (

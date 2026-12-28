@@ -26,7 +26,9 @@ describe("Draft A landing", () => {
   it("labels fictional mock inside the card and carries trust plus harm lines", () => {
     render(<Landing />)
     expect(screen.getByTestId("text-mock-fictional").textContent).toContain("Fictional demo data")
-    expect(screen.getByText(/ROI \(FICTIONAL\)/)).toBeTruthy()
+    expect(screen.queryByText(/ROI/)).toBeNull()
+    expect(screen.getByTestId("receipt-theatre").textContent).toContain("Locked before kickoff")
+    expect(screen.getByText(/PASSES COUNTED \(FICTIONAL\)/)).toBeTruthy()
     expect(screen.getByTestId("text-trust-line").textContent).toContain("No picks. No touts.")
     expect(screen.getByTestId("text-trust-line").textContent).toContain("Amounts hidden by default")
     expect(screen.getAllByText("Crew ritual, building")).toHaveLength(2)

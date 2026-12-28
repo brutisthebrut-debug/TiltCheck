@@ -28,11 +28,15 @@ function DashboardMock() {
         </span>
       </div>
       <div className="space-y-4 p-4 md:p-5">
+        <div className="flex flex-wrap items-center gap-2" data-testid="receipt-theatre">
+          <span className="rotate-[-2deg] rounded border-2 border-primary px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-primary motion-safe:transition-transform">Locked before kickoff</span>
+          <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Fictional receipt · Best Pass · Sound Loss · Sharpest Read</span>
+        </div>
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: "RECORD", value: "23-17", accent: "text-foreground" },
-            { label: "ROI (FICTIONAL)", value: "+8.4%", accent: "text-green-500" },
-            { label: "REASONING GRADE", value: "B+", accent: "text-primary" },
+            { label: "DECISIONS GRADED (FICTIONAL)", value: "40", accent: "text-foreground" },
+            { label: "PASSES COUNTED (FICTIONAL)", value: "7", accent: "text-green-500" },
+            { label: "REASONING GRADE (FICTIONAL)", value: "B+", accent: "text-primary" },
           ].map((s) => (
             <div key={s.label} className="rounded-lg border border-border/60 bg-background/60 p-3">
               <p className="text-[9px] tracking-widest text-muted-foreground md:text-[10px]">{s.label}</p>
@@ -43,14 +47,14 @@ function DashboardMock() {
         <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3">
           <Flame className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <p className="text-xs leading-relaxed md:text-sm">
-            <span className="font-bold text-primary">LEAK DETECTED (FICTIONAL):</span> You are 2-9 on late-night unders. That habit is your biggest leak this month.
+            <span className="font-bold text-primary">LEAK DETECTED (FICTIONAL):</span> 3 late-night locks graded flawed this month. Process count, not a profit claim.
           </p>
         </div>
         <div className="space-y-2">
           {[
-            { pick: "Knicks -3.5", conf: 8, result: "won", note: "Rest edge, line moved with me", up: true },
-            { pick: "Sox ML +140", conf: 4, result: "lost", note: "Chased the early slate. Graded: tilt", up: false },
-            { pick: "Chiefs u47.5", conf: 7, result: "won", note: "Weather + pace. Sound read", up: true },
+            { pick: "Knicks -3.5", conf: 8, result: "won", note: "Rest spot. Sound read (fictional)", up: true },
+            { pick: "Sox ML +140", conf: 4, result: "lost", note: "Chased the early slate. Graded: tilt (fictional)", up: false },
+            { pick: "Chiefs u47.5", conf: 7, result: "won", note: "Weather + pace. Sound read (fictional)", up: true },
           ].map((b) => (
             <div key={b.pick} className="flex items-center gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5">
               {b.up ? <ArrowUpRight className="h-4 w-4 shrink-0 text-green-500" /> : <ArrowDownRight className="h-4 w-4 shrink-0 text-destructive" />}
@@ -67,7 +71,7 @@ function DashboardMock() {
             </div>
           ))}
         </div>
-        <p className="text-[10px] uppercase tracking-widest text-muted-foreground/70">Invented crew, invented money. The grading is the real product.</p>
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground/70">Invented crew, invented receipts. The grading is the real product.</p>
       </div>
     </div>
   )
@@ -96,7 +100,7 @@ export default function Landing() {
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.14),transparent_60%)]" />
           <div className="relative mb-6 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs uppercase tracking-widest text-primary">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+              <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-primary opacity-60" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
             </span>
             Private beta · seats open · no-login demo
