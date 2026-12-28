@@ -24,6 +24,7 @@ import EdgeFinder from './EdgeFinder';
 import Workspace from './Workspace';
 import Bankroll from './Bankroll';
 import Recap from './Recap';
+import DemoCast from './DemoCast';
 
 // Remaps every generated API call onto the public, read-only demo mount.
 // The demo world is a fictional seeded crew — same endpoints, same shapes.
@@ -100,6 +101,7 @@ export default function DemoApp() {
               <Route path="/workspace" component={Workspace} />
               <Route path="/bankroll" component={Bankroll} />
               <Route path="/recap" component={Recap} />
+              <Route path="/cast" component={DemoCast} />
               <Route path="/account" component={DemoNudge} />
               <Route path="/founder" component={DemoNudge} />
               <Route component={DemoNudge} />
@@ -119,8 +121,12 @@ function DemoBanner() {
     >
       <Sparkles className="h-4 w-4 shrink-0 text-primary drop-shadow-[0_0_6px_hsl(var(--primary)/0.8)]" />
       <p className="text-[11px] text-foreground/90 sm:text-xs">
-        <span className="font-bold text-primary text-glow-primary">LIVE BETA DEMO</span>
-        <span className="text-muted-foreground font-medium"> — fictional crew, real product. Follow the review path below. </span>
+        <span className="font-bold text-primary text-glow-primary">FICTIONAL DEMO CAST</span>
+        <span className="text-muted-foreground font-medium"> — invented players and plays. Not real users, results, or proof. </span>
+        <Link href="/cast" className="font-bold text-primary underline underline-offset-4 hover:text-primary/80 transition-colors" data-testid="link-demo-cast">
+          Scrub W1-W8
+        </Link>
+        <span className="text-muted-foreground font-medium"> · </span>
         <Link href="~/sign-up" className="font-bold text-primary underline underline-offset-4 hover:text-primary/80 transition-colors" data-testid="link-demo-signup">
           Try your own tape
         </Link>

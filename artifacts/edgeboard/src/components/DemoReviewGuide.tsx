@@ -5,6 +5,7 @@ import {
   BookOpenCheck,
   Newspaper,
   Users,
+  Clapperboard,
   ArrowRight,
 } from "lucide-react"
 
@@ -43,6 +44,13 @@ const REVIEW_STOPS = [
     label: "Crew",
     detail: "Accountability layer",
     icon: Users,
+  },
+  {
+    n: "06",
+    href: "/cast",
+    label: "Demo cast W1-W8",
+    detail: "Fictional TEST cast, not proof",
+    icon: Clapperboard,
   },
 ]
 
