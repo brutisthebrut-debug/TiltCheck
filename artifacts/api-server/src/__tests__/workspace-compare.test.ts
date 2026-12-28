@@ -1,7 +1,7 @@
 /**
  * /workspace/compare must use the SAME math rules as the leaderboard so the
  * head-to-head panel can never disagree with the rankings:
- *  - settled parlays count in the money math (wagered/profit/ROI)
+ *  - settled parlays count in process math; money fields are null
  *  - dead-zone-odds rows are excluded
  *  - the period window (week/month/all) filters on settledAt
  */
@@ -27,7 +27,7 @@ vi.mock("@clerk/express", () => ({
 }));
 
 import app from "../app";
-import { db, pool, usersTable, betsTable, parlaysTable, parlayLegsTable } from "@workspace/db";
+import { db, pool, usersTable, betsTable, parlaysTable, parlayLegsTable, crewsTable, crewMembersTable } from "@workspace/db";
 
 const createdUserIds: number[] = [];
 let counter = 0;
@@ -43,8 +43,6 @@ async function createUser(displayName: string) {
       avatarColor: "#6366f1",
       startingBankroll: "1000",
       clerkUserId,
-      // Compare (and insights) are Pro-gated — give test users a live horizon.
-      proUntil: new Date("2099-01-01T00:00:00Z"),
     })
     .returning();
   createdUserIds.push(row.id);
@@ -90,8 +88,9 @@ type CompareRow = {
   userId: number;
   wins: number;
   losses: number;
-  roi: number;
-  totalProfit: number;
+  roi: number | null;
+  totalProfit: number | null;
+  currentBankroll: number | null;
   totalBets: number;
   calibrationScore: number | null;
   postmortemRate: number | null;
@@ -105,7 +104,7 @@ async function fetchMine(ids: number[], period?: string): Promise<CompareRow[]> 
 }
 
 describe("GET /workspace/compare", () => {
-  it("includes settled parlays in the money math", async () => {
+  it("includes settled parlays in process math and hides money for free users", async () => {
     const user = await createUser("ParlayPlayer");
 
     // One lost straight bet (-100) and one won parlay (+150 profit).
@@ -130,11 +129,11 @@ describe("GET /workspace/compare", () => {
     ]);
 
     const [row] = await fetchMine([user.id]);
-    // wagered 150, payout 200 -> profit +50
-    expect(row.totalProfit).toBeCloseTo(50, 2);
+    expect(row.totalProfit).toBeNull();
     expect(row.wins).toBe(1);
     expect(row.losses).toBe(1);
-    expect(row.roi).toBeCloseTo((50 / 150) * 100, 1);
+    expect(row.roi).toBeNull();
+    expect(row.currentBankroll).toBeNull();
   });
 
   it("excludes dead-zone-odds rows from the math", async () => {
@@ -145,10 +144,10 @@ describe("GET /workspace/compare", () => {
     ]);
     const [row] = await fetchMine([user.id]);
     expect(row.wins).toBe(1);
-    expect(row.totalProfit).toBeCloseTo(100, 2);
+    expect(row.totalProfit).toBeNull();
   });
 
-  it("returns decision-quality metrics alongside the money math", async () => {
+  it("returns decision-quality metrics without money math", async () => {
     const user = await createUser("Calibrated");
     await db.insert(betsTable).values([
       // won at confidence 8 -> squared error 0.04; graded sound
@@ -185,11 +184,34 @@ describe("GET /workspace/compare", () => {
     const [week] = await fetchMine([user.id], "week");
     expect(week.wins).toBe(1);
     expect(week.losses).toBe(0);
-    expect(week.totalProfit).toBeCloseTo(100, 2);
+    expect(week.totalProfit).toBeNull();
 
     const [all] = await fetchMine([user.id], "all");
     expect(all.wins).toBe(1);
     expect(all.losses).toBe(1);
-    expect(all.totalProfit).toBeCloseTo(0, 2);
+    expect(all.totalProfit).toBeNull();
+  });
+  it("free basic compare is crew-scoped and excludes outsiders", async () => {
+    const me = await createUser("CrewMe");
+    const mate = await createUser("CrewMate");
+    const outsider = await createUser("Outsider");
+    const [crew] = await db.insert(crewsTable).values({
+      name: `Compare Crew ${Date.now()}_${counter++}`,
+      ownerId: me.id,
+      inviteCode: `CMP${Date.now().toString(36).toUpperCase()}${counter}`.slice(0, 16),
+    }).returning();
+    await db.insert(crewMembersTable).values([
+      { crewId: crew.id, userId: me.id, role: "owner" },
+      { crewId: crew.id, userId: mate.id, role: "member" },
+    ]);
+    await db.insert(betsTable).values([
+      betRow(me.id, -110, "won", { reasoningQuality: "sound", confidenceScore: 8 }),
+      betRow(mate.id, -110, "lost", { reasoningQuality: "sound", confidenceScore: 2 }),
+      betRow(outsider.id, -110, "won", { reasoningQuality: "sound", confidenceScore: 8 }),
+    ]);
+    currentClerkUserId = me.clerkUserId;
+    const rows = await fetchMine([me.id, mate.id, outsider.id]);
+    expect(rows.map((r) => r.userId).sort()).toEqual([me.id, mate.id].sort());
+    expect(rows.every((r) => r.totalProfit === null && r.roi === null && r.currentBankroll === null)).toBe(true);
   });
 });

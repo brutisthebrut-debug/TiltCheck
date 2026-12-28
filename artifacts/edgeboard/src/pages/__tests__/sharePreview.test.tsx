@@ -144,6 +144,7 @@ const summary = {
   currentStreak: 2,
   currentStreakType: "win",
   totalWagered: 700,
+  avgConfidence: 6.4,
 }
 
 const sportStats = [

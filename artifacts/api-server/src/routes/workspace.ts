@@ -1,7 +1,6 @@
 import { Router, type IRouter } from "express";
-import { requirePro } from "../middlewares/billing";
-import { eq, desc, and, inArray, sum } from "drizzle-orm";
-import { db, usersTable, betsTable, parlaysTable, transactionsTable, userBadgesTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
+import { db, betsTable, parlaysTable, userBadgesTable } from "@workspace/db";
 import { GetWorkspaceLeaderboardQueryParams, CompareWorkspaceMembersQueryParams } from "@workspace/api-zod";
 import { isValidAmericanOdds } from "../lib/odds";
 import { BADGE_DEFINITIONS } from "../lib/badges";
@@ -19,8 +18,6 @@ const boardBetColumns = {
   userId: betsTable.userId,
   sport: betsTable.sport,
   odds: betsTable.odds,
-  stake: betsTable.stake,
-  actualPayout: betsTable.actualPayout,
   status: betsTable.status,
   confidenceScore: betsTable.confidenceScore,
   reasoningQuality: betsTable.reasoningQuality,
@@ -31,8 +28,6 @@ const boardBetColumns = {
 const boardParlayColumns = {
   userId: parlaysTable.userId,
   odds: parlaysTable.odds,
-  stake: parlaysTable.stake,
-  actualPayout: parlaysTable.actualPayout,
   status: parlaysTable.status,
   confidenceScore: parlaysTable.confidenceScore,
   reasoningQuality: parlaysTable.reasoningQuality,
@@ -124,11 +119,11 @@ router.get("/workspace", async (req, res): Promise<void> => {
   });
 });
 
-// GET /workspace/compare — head-to-head rows for every member.
+// GET /workspace/compare — free basic process head-to-head for every member.
 // Same math rules as the leaderboard so the two views can never disagree:
 // settled straight bets AND parlays (won/lost/push), dead-zone-odds rows
 // excluded, and the same settledAt window (week/month/all).
-router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => {
+router.get("/workspace/compare", requireProfile, async (req, res): Promise<void> => {
   const query = CompareWorkspaceMembersQueryParams.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
@@ -169,22 +164,9 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
       // Wins ÷ (wins + losses): pushes are money back, not losses.
       const winRate = wins + losses > 0 ? Math.round((wins / (wins + losses)) * 1000) / 10 : 0;
 
-      const totalWagered = settled.reduce((acc, i) => acc + Number(i.stake), 0);
-      const totalPayout = settled.reduce((acc, i) => acc + (i.actualPayout != null ? Number(i.actualPayout) : 0), 0);
-      const profit = totalPayout - totalWagered;
-      const roi = totalWagered > 0 ? Math.round((profit / totalWagered) * 10000) / 100 : 0;
       const avgConfidence = allBets.length > 0
         ? Math.round(allBets.reduce((acc, b) => acc + b.confidenceScore, 0) / allBets.length * 10) / 10
         : 0;
-
-      // Current bankroll (a "right now" number — never window-scoped)
-      const txRows = await db
-        .select()
-        .from(transactionsTable)
-        .where(eq(transactionsTable.userId, user.id))
-        .orderBy(desc(transactionsTable.createdAt), desc(transactionsTable.id))
-        .limit(1);
-      const currentBankroll = txRows.length > 0 ? Number(txRows[0].balanceAfter) : Number(user.startingBankroll);
 
       // Hot sport (most wins inside the window; straight bets carry the sport)
       const sportWins: Record<string, number> = {};
@@ -195,7 +177,6 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
         ? Object.entries(sportWins).sort(([, a], [, b]) => b - a)[0][0]
         : null;
 
-      const isSelf = req.currentUser?.id === user.id;
       return {
         userId: user.id,
         userName: user.displayName,
@@ -204,9 +185,9 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
         wins,
         losses,
         winRate,
-        roi: isSelf ? roi : null,
-        totalProfit: isSelf ? Math.round(profit * 100) / 100 : null,
-        currentBankroll: isSelf ? currentBankroll : null,
+        roi: null,
+        totalProfit: null,
+        currentBankroll: null,
         avgConfidence,
         hotSport,
         ...computeDecisionQuality(settled),
@@ -217,7 +198,7 @@ router.get("/workspace/compare", requirePro, async (req, res): Promise<void> => 
   res.json(comparisons);
 });
 
-// GET /workspace/leaderboard — crew ranked by settled results over a window.
+// GET /workspace/leaderboard — crew ranked by process over a window.
 // Settled plays only decide the ranking; pending plays surface as inPlayCount.
 // Dead-zone-odds rows are excluded exactly like the stats endpoints do.
 router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<void> => {
@@ -311,13 +292,6 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
     const wins = settled.filter((i) => i.status === "won").length;
     const losses = settled.filter((i) => i.status === "lost").length;
     const pushes = settled.filter((i) => i.status === "push").length;
-    const totalWagered = settled.reduce((acc, i) => acc + Number(i.stake), 0);
-    const totalPayout = settled.reduce(
-      (acc, i) => acc + (i.actualPayout != null ? Number(i.actualPayout) : 0),
-      0,
-    );
-    const profit = totalPayout - totalWagered;
-    const roi = totalWagered > 0 ? (profit / totalWagered) * 100 : 0;
 
     const inPlayCount =
       bets.filter((b) => b.status === "pending").length +
@@ -354,9 +328,9 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
       losses,
       pushes,
       settledCount: settled.length,
-      profit: Math.round(profit * 100) / 100,
-      totalWagered: Math.round(totalWagered * 100) / 100,
-      roi: Math.round(roi * 100) / 100,
+      profit: null,
+      totalWagered: null,
+      roi: null,
       inPlayCount,
       currentStreak,
       currentStreakType,
@@ -367,27 +341,28 @@ router.get("/workspace/leaderboard", requireProfile, async (req, res): Promise<v
     };
   });
 
-  // Rank: members with settled plays first (profit desc, ROI, wins), then the
-  // rest — so an idle member never outranks someone actually down money by
-  // "not betting".
+  // Rank by process only: calibration, review discipline, sound rate,
+  // then settled sample. Profit ordering is retired, including in demo.
   rows.sort((a, b) => {
     if ((a.settledCount > 0) !== (b.settledCount > 0)) return a.settledCount > 0 ? -1 : 1;
-    if (a.profit !== b.profit) return b.profit - a.profit;
-    if (a.roi !== b.roi) return b.roi - a.roi;
-    return b.wins - a.wins;
+    const cal = (r: typeof a) => r.calibrationScore ?? -1;
+    const pm = (r: typeof a) => r.postmortemRate ?? -1;
+    const sr = (r: typeof a) => r.soundRate ?? -1;
+    if (cal(a) !== cal(b)) return cal(b) - cal(a);
+    if (pm(a) !== pm(b)) return pm(b) - pm(a);
+    if (sr(a) !== sr(b)) return sr(b) - sr(a);
+    return b.settledCount - a.settledCount;
   });
 
-  const viewerId = req.currentUser?.id;
-  res.json(rows.map((row, i) => {
-    const isSelf = viewerId === row.userId;
-    return {
-      rank: i + 1,
-      ...row,
-      profit: isSelf ? row.profit : null,
-      totalWagered: isSelf ? row.totalWagered : null,
-      roi: isSelf ? row.roi : null,
-    };
-  }));
+  res.json(rows.map((row, i) => ({
+    rank: i + 1,
+    ...row,
+    // Money fields stay in the schema for compatibility, always null here.
+    // The board cannot leak profit by value or by ordering.
+    profit: null,
+    totalWagered: null,
+    roi: null,
+  })));
 });
 
 export default router;
