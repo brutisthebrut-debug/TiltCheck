@@ -1707,6 +1707,7 @@ export function countsTowardRealTotals(record: {
 
 export function cumulativeThroughWeek(member: DemoCastMember, week: number): DemoCastWeekCounts {
   const total: DemoCastWeekCounts = {
+    ...label(),
     week,
     plays: 0,
     passes: 0,
