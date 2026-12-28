@@ -19,6 +19,8 @@ const mockUseGetBet = vi.fn()
 const mockUseGetParlay = vi.fn()
 
 vi.mock("@workspace/api-client-react", () => ({
+  useAddBetCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAddParlayCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGetBet: (...args: unknown[]) => mockUseGetBet(...args),
   useGetParlay: (...args: unknown[]) => mockUseGetParlay(...args),
   useSettleBet: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
