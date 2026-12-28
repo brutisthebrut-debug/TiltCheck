@@ -28,6 +28,17 @@ export type RecapParlay = PlayRow & { name: string };
 
 export type RecapUser = { id: number; displayName: string };
 
+/** A considered pass inside the recap week. No amount or outcome exists. */
+export type RecapPass = {
+  id: number;
+  userId: number;
+  pickConsidered: string;
+  event: string;
+  oddsConsidered: number;
+  passReason: string;
+  createdAt: Date;
+};
+
 export type RecapPlay = {
   type: "bet" | "parlay";
   id: number;
@@ -55,6 +66,12 @@ export type WeeklyRecap = {
     userId: number;
     loggedCount: number;
     settledCount: number;
+    /** Considered passes locked this week. A pass counts as a decision. */
+    passCount: number;
+    /** Settled plays + passes: decisions on the record this week. */
+    decisionCount: number;
+    /** Sample size shown beside every rate: settled + passes. */
+    sampleN: number;
     wins: number;
     losses: number;
     pushes: number;
@@ -67,6 +84,10 @@ export type WeeklyRecap = {
     leak: RecapLeak | null;
   };
   crew: {
+    /** Considered passes locked by the whole crew this week. */
+    passCount: number;
+    /** Best Pass: a pass receipt with equal status to a play highlight. */
+    bestPass: RecapPlay | null;
     winner: { userId: number; userName: string; profit: number | null; wins: number; losses: number } | null;
     biggestUpset: RecapPlay | null;
     worstBeat: RecapPlay | null;
@@ -81,6 +102,7 @@ export function computeWeeklyRecap(input: {
   users: RecapUser[];
   bets: RecapBet[];
   parlays: RecapParlay[];
+  passes?: RecapPass[];
   userId: number;
   weekStart: string; // must already be a Monday
 }): WeeklyRecap {
@@ -116,6 +138,13 @@ export function computeWeeklyRecap(input: {
     ...parlays.map((row) => ({ row, type: "parlay" as const })),
   ];
   const settledInWeek = allPlays.filter((p) => isSettled(p.row) && inWeek(p.row.settledAt));
+  const passesInWeek = (input.passes ?? []).filter((p) => inWeek(p.createdAt));
+  const myPasses = passesInWeek.filter((p) => p.userId === userId);
+  // Best Pass is the week's first locked pass receipt: process status,
+  // never ranked by what the considered bet later did (unrecorded).
+  const bestPassRow = [...passesInWeek].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id,
+  )[0] ?? null;
 
   // ── Personal ──
   const mine = settledInWeek.filter((p) => p.row.userId === userId);
@@ -246,6 +275,9 @@ export function computeWeeklyRecap(input: {
       userId,
       loggedCount: myLogged,
       settledCount: mine.length,
+      passCount: myPasses.length,
+      decisionCount: mine.length + myPasses.length,
+      sampleN: mine.length + myPasses.length,
       wins,
       losses,
       pushes,
@@ -257,6 +289,19 @@ export function computeWeeklyRecap(input: {
       leak,
     },
     crew: {
+      passCount: passesInWeek.length,
+      bestPass: bestPassRow
+        ? {
+            type: "bet" as const,
+            id: bestPassRow.id,
+            userId: bestPassRow.userId,
+            userName: nameOf.get(bestPassRow.userId) ?? "Unknown",
+            title: `${bestPassRow.pickConsidered} (${bestPassRow.event})`,
+            odds: bestPassRow.oddsConsidered,
+            amount: null,
+            reasoningQuality: null,
+          }
+        : null,
       winner: winnerEntry
         ? {
             userId: winnerEntry[0],

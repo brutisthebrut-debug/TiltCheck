@@ -37,7 +37,7 @@ const PERIODS: { value: Period; label: string }[] = [
 
 /** Sharpest = calibration first, then post-mortem discipline, then honesty about sound calls. Nulls sink. */
 function sharpestSort(a: LeaderboardEntry, b: LeaderboardEntry): number {
-  if ((a.settledCount > 0) !== (b.settledCount > 0)) return a.settledCount > 0 ? -1 : 1
+  if ((a.decisionCount > 0) !== (b.decisionCount > 0)) return a.decisionCount > 0 ? -1 : 1
   const cal = (e: LeaderboardEntry) => e.calibrationScore ?? -1
   const pm = (e: LeaderboardEntry) => e.postmortemRate ?? -1
   const sr = (e: LeaderboardEntry) => e.soundRate ?? -1
@@ -58,12 +58,13 @@ const MISS_REASON_LABELS: Record<string, string> = {
 /** One human process line per row: reviews, sound calls, favorite mistake. */
 function flavorLine(e: LeaderboardEntry): string {
   const bits: string[] = []
+  bits.push(`${e.passCount} pass${e.passCount === 1 ? "" : "es"} · n=${e.sampleN} decisions`)
   if (e.postmortemRate != null) bits.push(`${e.postmortemRate.toFixed(0)}% reviewed`)
   if (e.soundRate != null) bits.push(`${e.soundRate.toFixed(0)}% sound`)
   if (e.favoriteMistake && MISS_REASON_LABELS[e.favoriteMistake])
     bits.push(`weakness: ${MISS_REASON_LABELS[e.favoriteMistake]}`)
   if (bits.length === 0) {
-    if (e.settledCount === 0) return e.inPlayCount > 0 ? "all in play, nothing graded yet" : "hasn't put anything on the record"
+    if (e.decisionCount === 0) return e.inPlayCount > 0 ? "all in play, nothing graded yet" : "hasn't put anything on the record"
     return "quietly grading"
   }
   return bits.join(" · ")
@@ -175,7 +176,7 @@ export default function Workspace() {
     )
   }
 
-  const hasAnyData = board.some((e) => e.settledCount > 0 || e.inPlayCount > 0)
+  const hasAnyData = board.some((e) => e.decisionCount > 0 || e.inPlayCount > 0)
 
   return (
     <div className="space-y-8 animate-in fade-in-50 duration-500">
@@ -281,7 +282,7 @@ export default function Workspace() {
               <CardTitle className="text-base">Crew Rankings</CardTitle>
             </div>
             <CardDescription>
-              Sharpest only. Ranked by calibration, review discipline, and sound calls. Amounts hidden, and ordering never uses them. Crown needs 3+ settled plays, no tie. Roast the rationale, not the bankroll.
+              Sharpest only. Ranked by calibration, review discipline, and sound calls. Passes count as decisions, sample n shown. Amounts hidden, and ordering never uses them. Crown needs 3+ settled plays, no tie. Roast the rationale, not the bankroll.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">

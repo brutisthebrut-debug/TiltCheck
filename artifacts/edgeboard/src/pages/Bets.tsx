@@ -19,6 +19,7 @@ import { PlayListCard, PlayListCardSkeleton } from "@/components/PlayListCard"
 import { ExportCsvButton } from "@/components/ExportCsvButton"
 import { useUrlFilters, hasActiveFilters } from "@/hooks/use-url-filters"
 import { QueryErrorCard } from "@/components/QueryErrorCard"
+import { PassCountsSection } from "@/components/PassCountsSection"
 
 const PAGE_SIZE = 25
 
@@ -126,6 +127,8 @@ export default function Bets() {
           </Button>
         </div>
       </div>
+
+      <PassCountsSection activeUserId={activeUser?.id} />
 
       <ListFilterBar
         filters={filters}

@@ -877,6 +877,117 @@ paths:
           description: Bet has never been settled
 
   # ── Parlays ───────────────────────────────────────────────────────────────
+  /passes:
+    get:
+      operationId: listPasses
+      tags: [passes]
+      summary: List considered pass receipts
+      description: >
+        Crew-scoped pass receipts, newest first. A pass counts as a
+        decision with the same status as a play. It carries no stake,
+        payout, profit, or outcome; rationale and the if-then rule are
+        private unless the owner shared them.
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of considered passes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConsideredPass"
+    post:
+      operationId: createPass
+      tags: [passes]
+      summary: Lock a considered pass before the event starts
+      description: >
+        The considered bet must be real (sport, event, pick, price) and
+        the event must still be in the future on the server clock, within
+        14 days. One receipt per considered bet, at most 5 per day.
+        Immutable once locked; there is no settle or outcome.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsideredPassInput"
+      responses:
+        "201":
+          description: Locked pass receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsideredPass"
+        "400":
+          description: Not a real pre-event considered bet
+        "409":
+          description: A pass on this considered bet is already locked
+        "429":
+          description: Daily pass cap reached
+
+  /passes/{id}:
+    get:
+      operationId: getPass
+      tags: [passes]
+      summary: Get a single considered pass
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Pass receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsideredPass"
+        "404":
+          description: Not found
+
+  /passes/{id}/share:
+    patch:
+      operationId: sharePass
+      tags: [passes]
+      summary: Share or unshare your own pass rationale with the crew
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PassShareInput"
+      responses:
+        "200":
+          description: Updated pass receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsideredPass"
+        "404":
+          description: Not found
+
   /parlays:
     get:
       operationId: listParlays
@@ -2614,6 +2725,102 @@ components:
           type: ["string", "null"]
       required: [id, userId, sport, event, betType, pick, odds, stake, potentialPayout, status, gameDate, confidenceScore, createdAt, firstSettledAt, correctionNotes, correctionCount]
 
+    ConsideredPass:
+      type: object
+      description: >
+        A considered pass receipt. Counts as a decision with the same
+        status as a play. No stake, payout, profit, or outcome exists on
+        this object, so it can never be a profit brag or a near-miss
+        chase prompt.
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        userName:
+          type: string
+        sport:
+          type: string
+        event:
+          type: string
+        betType:
+          type: string
+          enum: [moneyline, spread, total, prop, futures]
+        pickConsidered:
+          type: string
+        oddsConsidered:
+          type: integer
+          description: American odds seen before the event
+        eventStartsAt:
+          type: string
+          description: ISO timestamp; always after createdAt
+        passReason:
+          type: string
+          enum: [no_edge, price_too_short, limit_hit, no_time_to_research, crew_inactive, big_event_only, boredom_override, tilt_pause]
+        passReasonLabel:
+          type: string
+        ifThenRule:
+          type: ["string", "null"]
+          description: Null for crew unless the owner shared it
+        rationale:
+          type: ["string", "null"]
+          description: Null for crew unless the owner shared it
+        rationaleShared:
+          type: boolean
+        status:
+          type: string
+          enum: [pass]
+        createdAt:
+          type: string
+      required: [id, userId, userName, sport, event, betType, pickConsidered, oddsConsidered, eventStartsAt, passReason, passReasonLabel, ifThenRule, rationale, rationaleShared, status, createdAt]
+
+    ConsideredPassInput:
+      type: object
+      properties:
+        sport:
+          type: string
+          minLength: 1
+          maxLength: 60
+        event:
+          type: string
+          minLength: 1
+          maxLength: 200
+        betType:
+          type: string
+          enum: [moneyline, spread, total, prop, futures]
+        pickConsidered:
+          type: string
+          minLength: 1
+          maxLength: 200
+        oddsConsidered:
+          type: integer
+          minimum: -100000
+          maximum: 100000
+          description: American odds considered. Magnitude at least 100.
+        eventStartsAt:
+          type: string
+          description: ISO timestamp in the future, within 14 days
+        passReason:
+          type: string
+          enum: [no_edge, price_too_short, limit_hit, no_time_to_research, crew_inactive, big_event_only, boredom_override, tilt_pause]
+        ifThenRule:
+          type: string
+          minLength: 8
+          maxLength: 500
+        rationale:
+          type: string
+          maxLength: 2000
+        rationaleShared:
+          type: boolean
+      required: [sport, event, betType, pickConsidered, oddsConsidered, eventStartsAt, passReason, ifThenRule]
+
+    PassShareInput:
+      type: object
+      properties:
+        rationaleShared:
+          type: boolean
+      required: [rationaleShared]
+
     CorrectionNote:
       type: object
       properties:
@@ -3563,6 +3770,15 @@ components:
           type: string
         totalBets:
           type: integer
+        passCount:
+          type: integer
+          description: Considered passes locked inside the window
+        decisionCount:
+          type: integer
+          description: Settled plays + passes inside the window
+        sampleN:
+          type: integer
+          description: Sample size shown beside rates (settled + passes)
         wins:
           type: integer
         losses:
@@ -3597,11 +3813,11 @@ components:
           description: >-
             Percent of reasoning-graded plays inside the window the bettor
             called sound. Null when nothing was graded.
-      required: [userId, userName, avatarColor, totalBets, wins, losses, winRate, roi, totalProfit, currentBankroll, avgConfidence, calibrationScore, postmortemRate, soundRate]
+      required: [userId, userName, avatarColor, totalBets, passCount, decisionCount, sampleN, wins, losses, winRate, roi, totalProfit, currentBankroll, avgConfidence, calibrationScore, postmortemRate, soundRate]
 
     LeaderboardEntry:
       type: object
-      description: One crew member's ranked results over the requested window (settled plays only)
+      description: One crew member's ranked process over the requested window (settled plays plus considered passes as decisions)
       properties:
         rank:
           type: integer
@@ -3620,6 +3836,15 @@ components:
         settledCount:
           type: integer
           description: Settled bets + parlays inside the window
+        passCount:
+          type: integer
+          description: Considered passes locked inside the window. A pass counts as a decision.
+        decisionCount:
+          type: integer
+          description: Settled plays + passes inside the window
+        sampleN:
+          type: integer
+          description: Sample size shown beside rates (settled + passes)
         profit:
           type: ["number", "null"]
           description: Net dollars won/lost on settled plays in the window
@@ -3664,7 +3889,7 @@ components:
           description: >-
             Percent of reasoning-graded plays inside the window the bettor
             called sound. Null when nothing was graded.
-      required: [rank, userId, userName, avatarColor, wins, losses, pushes, settledCount, profit, totalWagered, roi, inPlayCount, currentStreak, currentStreakType, badges, calibrationScore, postmortemRate, soundRate]
+      required: [rank, userId, userName, avatarColor, wins, losses, pushes, settledCount, passCount, decisionCount, sampleN, profit, totalWagered, roi, inPlayCount, currentStreak, currentStreakType, badges, calibrationScore, postmortemRate, soundRate]
 
     BadgeRef:
       type: object
@@ -3780,6 +4005,15 @@ components:
               description: Plays logged during the week
             settledCount:
               type: integer
+            passCount:
+              type: integer
+              description: Considered passes locked this week
+            decisionCount:
+              type: integer
+              description: Settled plays + passes this week
+            sampleN:
+              type: integer
+              description: Sample size shown beside rates (settled + passes)
             wins:
               type: integer
             losses:
@@ -3807,11 +4041,19 @@ components:
               oneOf:
                 - $ref: "#/components/schemas/RecapLeak"
                 - type: "null"
-          required: [userId, loggedCount, settledCount, wins, losses, pushes, profit, totalWagered, roi, bestWin, worstBeat, leak]
+          required: [userId, loggedCount, settledCount, passCount, decisionCount, sampleN, wins, losses, pushes, profit, totalWagered, roi, bestWin, worstBeat, leak]
         crew:
           type: object
-          description: Group highlights across every member's settled plays in the week
+          description: Group highlights across every member's settled plays and considered passes in the week
           properties:
+            passCount:
+              type: integer
+              description: Considered passes locked by the crew this week
+            bestPass:
+              oneOf:
+                - $ref: "#/components/schemas/RecapPlay"
+                - type: "null"
+              description: Best Pass receipt, equal status to a play highlight, amount always null
             winner:
               oneOf:
                 - type: object
@@ -3837,7 +4079,7 @@ components:
               oneOf:
                 - $ref: "#/components/schemas/RecapPlay"
                 - type: "null"
-          required: [winner, biggestUpset, worstBeat]
+          required: [passCount, bestPass, winner, biggestUpset, worstBeat]
       required: [weekStart, weekEnd, personal, crew]
 
     StreaksSummary:

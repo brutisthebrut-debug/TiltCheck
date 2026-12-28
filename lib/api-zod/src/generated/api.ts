@@ -808,6 +808,144 @@ export const UnsettleBetResponse = zod.object({
 
 
 /**
+ * Crew-scoped pass receipts, newest first. A pass counts as a decision with the same status as a play. It carries no stake, payout, profit, or outcome; rationale and the if-then rule are private unless the owner shared them.
+ * @summary List considered pass receipts
+ */
+export const listPassesQueryLimitDefault = 50;
+export const listPassesQueryOffsetDefault = 0;
+
+export const ListPassesQueryParams = zod.object({
+  "userId": zod.coerce.number().nullish(),
+  "limit": zod.coerce.number().default(listPassesQueryLimitDefault),
+  "offset": zod.coerce.number().default(listPassesQueryOffsetDefault)
+})
+
+export const ListPassesResponseItem = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "userName": zod.string(),
+  "sport": zod.string(),
+  "event": zod.string(),
+  "betType": zod.enum(['moneyline', 'spread', 'total', 'prop', 'futures']),
+  "pickConsidered": zod.string(),
+  "oddsConsidered": zod.number().describe('American odds seen before the event'),
+  "eventStartsAt": zod.string().describe('ISO timestamp; always after createdAt'),
+  "passReason": zod.enum(['no_edge', 'price_too_short', 'limit_hit', 'no_time_to_research', 'crew_inactive', 'big_event_only', 'boredom_override', 'tilt_pause']),
+  "passReasonLabel": zod.string(),
+  "ifThenRule": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationale": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationaleShared": zod.boolean(),
+  "status": zod.enum(['pass']),
+  "createdAt": zod.string()
+})
+export const ListPassesResponse = zod.array(ListPassesResponseItem)
+
+
+/**
+ * The considered bet must be real (sport, event, pick, price) and the event must still be in the future on the server clock, within 14 days. One receipt per considered bet, at most 5 per day. Immutable once locked; there is no settle or outcome.
+ * @summary Lock a considered pass before the event starts
+ */
+export const createPassBodySportMax = 60;
+export const createPassBodyEventMax = 200;
+export const createPassBodyPickConsideredMax = 200;
+export const createPassBodyOddsConsideredMin = -100000;
+export const createPassBodyOddsConsideredMax = 100000;
+export const createPassBodyIfThenRuleMin = 8;
+export const createPassBodyIfThenRuleMax = 500;
+export const createPassBodyRationaleMax = 2000;
+
+export const CreatePassBody = zod.object({
+  "sport": zod.string().min(1).max(createPassBodySportMax),
+  "event": zod.string().min(1).max(createPassBodyEventMax),
+  "betType": zod.enum(['moneyline', 'spread', 'total', 'prop', 'futures']),
+  "pickConsidered": zod.string().min(1).max(createPassBodyPickConsideredMax),
+  "oddsConsidered": zod.number().min(createPassBodyOddsConsideredMin).max(createPassBodyOddsConsideredMax).describe('American odds considered. Magnitude at least 100.'),
+  "eventStartsAt": zod.string().describe('ISO timestamp in the future, within 14 days'),
+  "passReason": zod.enum(['no_edge', 'price_too_short', 'limit_hit', 'no_time_to_research', 'crew_inactive', 'big_event_only', 'boredom_override', 'tilt_pause']),
+  "ifThenRule": zod.string().min(createPassBodyIfThenRuleMin).max(createPassBodyIfThenRuleMax),
+  "rationale": zod.string().max(createPassBodyRationaleMax).optional(),
+  "rationaleShared": zod.boolean().optional()
+})
+
+export const CreatePassResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "userName": zod.string(),
+  "sport": zod.string(),
+  "event": zod.string(),
+  "betType": zod.enum(['moneyline', 'spread', 'total', 'prop', 'futures']),
+  "pickConsidered": zod.string(),
+  "oddsConsidered": zod.number().describe('American odds seen before the event'),
+  "eventStartsAt": zod.string().describe('ISO timestamp; always after createdAt'),
+  "passReason": zod.enum(['no_edge', 'price_too_short', 'limit_hit', 'no_time_to_research', 'crew_inactive', 'big_event_only', 'boredom_override', 'tilt_pause']),
+  "passReasonLabel": zod.string(),
+  "ifThenRule": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationale": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationaleShared": zod.boolean(),
+  "status": zod.enum(['pass']),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get a single considered pass
+ */
+export const GetPassParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetPassResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "userName": zod.string(),
+  "sport": zod.string(),
+  "event": zod.string(),
+  "betType": zod.enum(['moneyline', 'spread', 'total', 'prop', 'futures']),
+  "pickConsidered": zod.string(),
+  "oddsConsidered": zod.number().describe('American odds seen before the event'),
+  "eventStartsAt": zod.string().describe('ISO timestamp; always after createdAt'),
+  "passReason": zod.enum(['no_edge', 'price_too_short', 'limit_hit', 'no_time_to_research', 'crew_inactive', 'big_event_only', 'boredom_override', 'tilt_pause']),
+  "passReasonLabel": zod.string(),
+  "ifThenRule": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationale": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationaleShared": zod.boolean(),
+  "status": zod.enum(['pass']),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Share or unshare your own pass rationale with the crew
+ */
+export const SharePassParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const SharePassBody = zod.object({
+  "rationaleShared": zod.boolean()
+})
+
+export const SharePassResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "userName": zod.string(),
+  "sport": zod.string(),
+  "event": zod.string(),
+  "betType": zod.enum(['moneyline', 'spread', 'total', 'prop', 'futures']),
+  "pickConsidered": zod.string(),
+  "oddsConsidered": zod.number().describe('American odds seen before the event'),
+  "eventStartsAt": zod.string().describe('ISO timestamp; always after createdAt'),
+  "passReason": zod.enum(['no_edge', 'price_too_short', 'limit_hit', 'no_time_to_research', 'crew_inactive', 'big_event_only', 'boredom_override', 'tilt_pause']),
+  "passReasonLabel": zod.string(),
+  "ifThenRule": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationale": zod.string().nullable().describe('Null for crew unless the owner shared it'),
+  "rationaleShared": zod.boolean(),
+  "status": zod.enum(['pass']),
+  "createdAt": zod.string()
+})
+
+
+/**
  * @summary List parlays
  */
 export const listParlaysQueryLimitDefault = 50;
@@ -1750,6 +1888,9 @@ export const GetWeeklyRecapResponse = zod.object({
   "userId": zod.number(),
   "loggedCount": zod.number().describe('Plays logged during the week'),
   "settledCount": zod.number(),
+  "passCount": zod.number().describe('Considered passes locked this week'),
+  "decisionCount": zod.number().describe('Settled plays + passes this week'),
+  "sampleN": zod.number().describe('Sample size shown beside rates (settled + passes)'),
   "wins": zod.number(),
   "losses": zod.number(),
   "pushes": zod.number(),
@@ -1784,6 +1925,17 @@ export const GetWeeklyRecapResponse = zod.object({
 }).describe('The week\'s most expensive pattern, plainly stated'),zod.null()])
 }),
   "crew": zod.object({
+  "passCount": zod.number().describe('Considered passes locked by the crew this week'),
+  "bestPass": zod.union([zod.object({
+  "type": zod.enum(['bet', 'parlay']),
+  "id": zod.number(),
+  "userId": zod.number(),
+  "userName": zod.string(),
+  "title": zod.string(),
+  "odds": zod.number().describe('American odds of the play'),
+  "amount": zod.number().nullable().describe('Net result in dollars (positive win, negative loss)'),
+  "reasoningQuality": zod.union([zod.literal('sound'),zod.literal('flawed'),zod.literal(null)]).nullish().describe('The bettor\'s own post-mortem grade of the reasoning behind this play, when they recorded one')
+}).describe('One notable play inside the recap week'),zod.null()]).describe('Best Pass receipt, equal status to a play highlight, amount always null'),
   "winner": zod.union([zod.object({
   "userId": zod.number(),
   "userName": zod.string(),
@@ -1924,6 +2076,9 @@ export const CompareWorkspaceMembersResponseItem = zod.object({
   "userName": zod.string(),
   "avatarColor": zod.string(),
   "totalBets": zod.number(),
+  "passCount": zod.number().describe('Considered passes locked inside the window'),
+  "decisionCount": zod.number().describe('Settled plays + passes inside the window'),
+  "sampleN": zod.number().describe('Sample size shown beside rates (settled + passes)'),
   "wins": zod.number(),
   "losses": zod.number(),
   "winRate": zod.number().describe('Percentage of decided plays won — wins ÷ (wins + losses). Pushes are excluded from the denominator.'),
@@ -1958,6 +2113,9 @@ export const GetWorkspaceLeaderboardResponseItem = zod.object({
   "losses": zod.number(),
   "pushes": zod.number(),
   "settledCount": zod.number().describe('Settled bets + parlays inside the window'),
+  "passCount": zod.number().describe('Considered passes locked inside the window. A pass counts as a decision.'),
+  "decisionCount": zod.number().describe('Settled plays + passes inside the window'),
+  "sampleN": zod.number().describe('Sample size shown beside rates (settled + passes)'),
   "profit": zod.number().describe('Net dollars won\/lost on settled plays in the window'),
   "totalWagered": zod.number(),
   "roi": zod.number(),

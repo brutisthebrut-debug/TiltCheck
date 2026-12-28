@@ -1430,6 +1430,12 @@ export interface MemberComparison {
   userName: string;
   avatarColor: string;
   totalBets: number;
+  /** Considered passes locked inside the window */
+  passCount: number;
+  /** Settled plays + passes inside the window */
+  decisionCount: number;
+  /** Sample size shown beside rates (settled + passes) */
+  sampleN: number;
   wins: number;
   losses: number;
   /** Percentage of decided plays won — wins ÷ (wins + losses). Pushes are excluded from the denominator. */
@@ -1488,6 +1494,12 @@ export interface LeaderboardEntry {
   pushes: number;
   /** Settled bets + parlays inside the window */
   settledCount: number;
+  /** Considered passes locked inside the window. A pass counts as a decision. */
+  passCount: number;
+  /** Settled plays + passes inside the window */
+  decisionCount: number;
+  /** Sample size shown beside rates (settled + passes) */
+  sampleN: number;
   /** Net dollars won/lost on settled plays in the window */
   profit: number;
   totalWagered: number;
@@ -1625,6 +1637,12 @@ export type WeeklyRecapPersonal = {
   /** Plays logged during the week */
   loggedCount: number;
   settledCount: number;
+  /** Considered passes locked this week */
+  passCount: number;
+  /** Settled plays + passes this week */
+  decisionCount: number;
+  /** Sample size shown beside rates (settled + passes) */
+  sampleN: number;
   wins: number;
   losses: number;
   pushes: number;
@@ -1652,6 +1670,10 @@ export type WeeklyRecapCrewWinner = {
  * Group highlights across every member's settled plays in the week
  */
 export type WeeklyRecapCrew = {
+  /** Considered passes locked by the crew this week */
+  passCount: number;
+  /** Best Pass receipt, equal status to a play highlight, amount always null */
+  bestPass: RecapPlay | null;
   winner: WeeklyRecapCrewWinner;
   biggestUpset: RecapPlay | null;
   worstBeat: RecapPlay | null;
@@ -1683,6 +1705,120 @@ export interface StreaksSummary {
   /** Pending plays whose games are already over, right now */
   overdueCount: number;
 }
+
+
+export type ConsideredPassBetType = typeof ConsideredPassBetType[keyof typeof ConsideredPassBetType];
+
+
+export const ConsideredPassBetType = {
+  moneyline: 'moneyline',
+  spread: 'spread',
+  total: 'total',
+  prop: 'prop',
+  futures: 'futures',
+} as const;
+
+export type ConsideredPassPassReason = typeof ConsideredPassPassReason[keyof typeof ConsideredPassPassReason];
+
+
+export const ConsideredPassPassReason = {
+  no_edge: 'no_edge',
+  price_too_short: 'price_too_short',
+  limit_hit: 'limit_hit',
+  no_time_to_research: 'no_time_to_research',
+  crew_inactive: 'crew_inactive',
+  big_event_only: 'big_event_only',
+  boredom_override: 'boredom_override',
+  tilt_pause: 'tilt_pause',
+} as const;
+
+export type ConsideredPassStatus = typeof ConsideredPassStatus[keyof typeof ConsideredPassStatus];
+
+
+export const ConsideredPassStatus = {
+  pass: 'pass',
+} as const;
+
+/**
+ * A considered pass receipt. Counts as a decision with the same status as a play. No stake, payout, profit, or outcome exists on this object.
+ */
+export interface ConsideredPass {
+  id: number;
+  userId: number;
+  userName: string;
+  sport: string;
+  event: string;
+  betType: ConsideredPassBetType;
+  pickConsidered: string;
+  /** American odds seen before the event */
+  oddsConsidered: number;
+  /** ISO timestamp; always after createdAt */
+  eventStartsAt: string;
+  passReason: ConsideredPassPassReason;
+  passReasonLabel: string;
+  /** Null for crew unless the owner shared it
+     * @nullable */
+  ifThenRule: string | null;
+  /** Null for crew unless the owner shared it
+     * @nullable */
+  rationale: string | null;
+  rationaleShared: boolean;
+  status: ConsideredPassStatus;
+  createdAt: string;
+}
+
+export type ConsideredPassInputBetType = typeof ConsideredPassInputBetType[keyof typeof ConsideredPassInputBetType];
+
+
+export const ConsideredPassInputBetType = {
+  moneyline: 'moneyline',
+  spread: 'spread',
+  total: 'total',
+  prop: 'prop',
+  futures: 'futures',
+} as const;
+
+export type ConsideredPassInputPassReason = typeof ConsideredPassInputPassReason[keyof typeof ConsideredPassInputPassReason];
+
+
+export const ConsideredPassInputPassReason = {
+  no_edge: 'no_edge',
+  price_too_short: 'price_too_short',
+  limit_hit: 'limit_hit',
+  no_time_to_research: 'no_time_to_research',
+  crew_inactive: 'crew_inactive',
+  big_event_only: 'big_event_only',
+  boredom_override: 'boredom_override',
+  tilt_pause: 'tilt_pause',
+} as const;
+
+export interface ConsideredPassInput {
+  sport: string;
+  event: string;
+  betType: ConsideredPassInputBetType;
+  pickConsidered: string;
+  /** American odds considered. Magnitude at least 100. */
+  oddsConsidered: number;
+  /** ISO timestamp in the future, within 14 days */
+  eventStartsAt: string;
+  passReason: ConsideredPassInputPassReason;
+  ifThenRule: string;
+  rationale?: string;
+  rationaleShared?: boolean;
+}
+
+export interface PassShareInput {
+  rationaleShared: boolean;
+}
+
+export type ListPassesParams = {
+/**
+ * @nullable
+ */
+userId?: number | null;
+limit?: number;
+offset?: number;
+};
 
 export type ListBetsParams = {
 /**
