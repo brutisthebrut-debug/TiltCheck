@@ -16,7 +16,7 @@ const C = {
   primary:    "#00d4ff",   // hsl(190 100% 50%) — Electric Cyan
   green:      "#00ff80",   // hsl(150 100% 50%) — Neon Green
   pink:       "#ff1a66",   // hsl(340 100% 55%) — Hot Pink
-  amber:      "#ffaa00",   // hsl(40 100% 50%) — streak accent
+  amber:      "#ffaa00",   // hsl(40 100% 50%) — process accent
   fg:         "#f8fafc",
   muted:      "#8890aa",
   mutedDark:  "#50566e",
@@ -25,37 +25,16 @@ const C = {
 export interface StatsCardData {
   displayName: string
   avatarColor: string
-  roi: number | null
-  winRate: number
-  currentStreak: number
-  currentStreakType: "win" | "loss" | "none"
+  calibrationSpread: number | null
+  avgConfidence: number
   wins: number
   losses: number
   pushes: number
-  bestSport: string | null
-  bestSportRoi: number | null
-  totalWagered: number | null
-  filterLabel: string   // e.g. "NBA · Last 30 days" or "All time"
-}
-
-function pct(n: number | null | undefined, decimals = 1) {
-  if (n == null || !isFinite(n)) return "—"
-  return `${n >= 0 ? "+" : ""}${n.toFixed(decimals)}%`
+  filterLabel: string
 }
 
 export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCardData }>(
   function StatsShareCard({ data }, ref) {
-    const roiColor  = data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : C.muted
-    const streakLabel =
-      data.currentStreakType === "none" || data.currentStreak === 0
-        ? "—"
-        : `${data.currentStreakType === "win" ? "W" : "L"}${data.currentStreak}`
-    const streakColor =
-      data.currentStreakType === "win"
-        ? C.green
-        : data.currentStreakType === "loss"
-        ? C.pink
-        : C.muted
     const initial = (data.displayName[0] ?? "?").toUpperCase()
     const totalDecided = data.wins + data.losses
 
@@ -179,41 +158,30 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
 
           {/* ── Metrics grid ───────────────────────────────────────────────── */}
           <div style={{ display: "flex", gap: 16, flex: 1 }}>
-            {/* ROI */}
             <MetricCard
-              label="ROI"
-              value={data.roi == null ? "Hidden" : totalDecided > 0 ? pct(data.roi) : "—"}
-              valueColor={totalDecided > 0 ? roiColor : C.muted}
-              sub={totalDecided > 0 ? `on ${totalDecided} graded` : "no graded bets yet"}
-              glow={data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : undefined}
+              label="Calibration Spread"
+              value={data.calibrationSpread == null ? "—" : `${data.calibrationSpread > 0 ? "+" : ""}${data.calibrationSpread.toFixed(1)} pts`}
+              valueColor={data.calibrationSpread != null && data.calibrationSpread > 0 ? C.green : C.fg}
+              sub="confident reads vs cautious reads"
+              glow={data.calibrationSpread != null && data.calibrationSpread > 0 ? C.green : undefined}
             />
-            {/* Win Rate */}
             <MetricCard
-              label="Win Rate"
-              value={totalDecided > 0 ? `${data.winRate.toFixed(1)}%` : "—"}
-              valueColor={data.winRate >= 52 ? C.green : data.winRate >= 45 ? C.fg : C.muted}
-              sub={`${data.wins}W / ${data.losses}L`}
+              label="Decisions Settled"
+              value={`${totalDecided + data.pushes}`}
+              valueColor={C.fg}
+              sub={`${data.wins}W / ${data.losses}L${data.pushes ? ` / ${data.pushes}P` : ""}`}
             />
-            {/* Current Streak */}
             <MetricCard
-              label="Current Streak"
-              value={streakLabel}
-              valueColor={streakColor}
-              sub={
-                data.currentStreakType === "win"
-                  ? `${data.currentStreak}-game win streak`
-                  : data.currentStreakType === "loss"
-                  ? `${data.currentStreak}-game loss streak`
-                  : "No active streak"
-              }
-              glow={data.currentStreakType === "win" && data.currentStreak >= 3 ? C.green : undefined}
+              label="Avg Confidence"
+              value={totalDecided > 0 ? data.avgConfidence.toFixed(1) : "—"}
+              valueColor={C.primary}
+              sub="stated before kickoff"
             />
-            {/* Best Sport */}
             <MetricCard
-              label={data.bestSport ? `Best · ${data.bestSport}` : "Best Sport"}
-              value={data.bestSport && data.bestSportRoi != null ? pct(data.bestSportRoi) : "—"}
-              valueColor={data.bestSportRoi != null && data.bestSportRoi > 0 ? C.green : C.muted}
-              sub={data.bestSport ? `ROI in ${data.bestSport}` : "no sport data"}
+              label="Process Brag"
+              value="Receipts"
+              valueColor={C.green}
+              sub="graded on process, not picks"
             />
           </div>
 
@@ -225,10 +193,10 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
             display: "flex", alignItems: "center", justifyContent: "space-between",
           }}>
             <span style={{ fontSize: 13, color: C.mutedDark, letterSpacing: "0.2px" }}>
-              Track your edge at <span style={{ color: C.primary }}>EdgeBoard</span>
+              Amounts hidden. Graded on process, not picks.
             </span>
             <span style={{ fontSize: 12, color: C.mutedDark, fontFamily: "'Space Mono', monospace" }}>
-              tiltcheck.io
+              TiltCheck
             </span>
           </div>
         </div>
@@ -241,17 +209,6 @@ export const StatsShareCard = React.forwardRef<HTMLDivElement, { data: StatsCard
 
 export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: StatsCardData }>(
   function StatsShareCardPortrait({ data }, ref) {
-    const roiColor  = data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : C.muted
-    const streakLabel =
-      data.currentStreakType === "none" || data.currentStreak === 0
-        ? "—"
-        : `${data.currentStreakType === "win" ? "W" : "L"}${data.currentStreak}`
-    const streakColor =
-      data.currentStreakType === "win"
-        ? C.green
-        : data.currentStreakType === "loss"
-        ? C.pink
-        : C.muted
     const initial = (data.displayName[0] ?? "?").toUpperCase()
     const totalDecided = data.wins + data.losses
 
@@ -379,43 +336,32 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
             display: "flex", flexDirection: "column", gap: 24, flex: 1,
           }}>
             <div style={{ display: "flex", gap: 24, flex: 1 }}>
-              {/* ROI */}
               <PortraitMetricCard
-                label="ROI"
-                value={data.roi == null ? "Hidden" : totalDecided > 0 ? pct(data.roi) : "—"}
-                valueColor={totalDecided > 0 ? roiColor : C.muted}
-                sub={totalDecided > 0 ? `on ${totalDecided} graded` : "no graded bets yet"}
-                glow={data.roi != null && data.roi > 0 ? C.green : data.roi != null && data.roi < 0 ? C.pink : undefined}
+                label="Calibration Spread"
+                value={data.calibrationSpread == null ? "—" : `${data.calibrationSpread > 0 ? "+" : ""}${data.calibrationSpread.toFixed(1)} pts`}
+                valueColor={data.calibrationSpread != null && data.calibrationSpread > 0 ? C.green : C.fg}
+                sub="confident reads vs cautious reads"
+                glow={data.calibrationSpread != null && data.calibrationSpread > 0 ? C.green : undefined}
               />
-              {/* Win Rate */}
               <PortraitMetricCard
-                label="Win Rate"
-                value={totalDecided > 0 ? `${data.winRate.toFixed(1)}%` : "—"}
-                valueColor={data.winRate >= 52 ? C.green : data.winRate >= 45 ? C.fg : C.muted}
-                sub={`${data.wins}W / ${data.losses}L`}
+                label="Decisions Settled"
+                value={`${totalDecided + data.pushes}`}
+                valueColor={C.fg}
+                sub={`${data.wins}W / ${data.losses}L${data.pushes ? ` / ${data.pushes}P` : ""}`}
               />
             </div>
             <div style={{ display: "flex", gap: 24, flex: 1 }}>
-              {/* Current Streak */}
               <PortraitMetricCard
-                label="Current Streak"
-                value={streakLabel}
-                valueColor={streakColor}
-                sub={
-                  data.currentStreakType === "win"
-                    ? `${data.currentStreak}-game win streak`
-                    : data.currentStreakType === "loss"
-                    ? `${data.currentStreak}-game loss streak`
-                    : "No active streak"
-                }
-                glow={data.currentStreakType === "win" && data.currentStreak >= 3 ? C.green : undefined}
+                label="Avg Confidence"
+                value={totalDecided > 0 ? data.avgConfidence.toFixed(1) : "—"}
+                valueColor={C.primary}
+                sub="stated before kickoff"
               />
-              {/* Best Sport */}
               <PortraitMetricCard
-                label={data.bestSport ? `Best · ${data.bestSport}` : "Best Sport"}
-                value={data.bestSport && data.bestSportRoi != null ? pct(data.bestSportRoi) : "—"}
-                valueColor={data.bestSportRoi != null && data.bestSportRoi > 0 ? C.green : C.muted}
-                sub={data.bestSport ? `ROI in ${data.bestSport}` : "no sport data"}
+                label="Process Brag"
+                value="Receipts"
+                valueColor={C.green}
+                sub="graded on process, not picks"
               />
             </div>
           </div>
@@ -428,10 +374,10 @@ export const StatsShareCardPortrait = React.forwardRef<HTMLDivElement, { data: S
             display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
           }}>
             <span style={{ fontSize: 26, color: C.mutedDark, letterSpacing: "0.2px" }}>
-              Track your edge at <span style={{ color: C.primary }}>EdgeBoard</span>
+              Amounts hidden. Graded on process, not picks.
             </span>
             <span style={{ fontSize: 22, color: C.mutedDark, fontFamily: "'Space Mono', monospace" }}>
-              tiltcheck.io
+              TiltCheck
             </span>
           </div>
         </div>

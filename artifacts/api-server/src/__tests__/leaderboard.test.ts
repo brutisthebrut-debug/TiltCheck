@@ -2,7 +2,7 @@
  * /workspace/leaderboard ranks the crew by settled results over a time
  * window. These tests prove:
  *  - only settled plays move the ranking (pending = inPlayCount only)
- *  - ranking order is profit desc among members with settled plays, and
+ *  - ranking order is process desc among members with settled plays, and
  *    members with nothing settled sort below anyone with a record
  *  - the week window excludes old settles, all includes them
  *  - dead-zone-odds rows are excluded like the stats endpoints
@@ -107,8 +107,9 @@ type Row = {
   userId: number;
   wins: number;
   losses: number;
-  profit: number;
-  roi: number;
+  profit: number | null;
+  totalWagered: number | null;
+  roi: number | null;
   settledCount: number;
   inPlayCount: number;
   currentStreak: number;
@@ -129,7 +130,7 @@ async function fetchMine(ids: number[], period?: string): Promise<Row[]> {
 }
 
 describe("GET /workspace/leaderboard", () => {
-  it("ranks settled profit, counts pending as in-play only, and idle members sort last", async () => {
+  it("ranks process not profit, counts pending as in-play only, and idle members sort last", async () => {
     const winner = await createUser("Winner");
     const loser = await createUser("Loser");
     const idle = await createUser("Idle");
@@ -137,35 +138,39 @@ describe("GET /workspace/leaderboard", () => {
 
     await db.insert(betsTable).values([
       // winner: +150 profit settled, plus one pending that must not count
-      betRow(winner.id, 150, "won", { actualPayout: "250.00" }),
+      betRow(winner.id, 150, "won", { actualPayout: "250.00", confidenceScore: 1, reasoningQuality: "flawed" }),
       betRow(winner.id, -110, "pending"),
       // loser: -100 settled
-      betRow(loser.id, -110, "lost"),
+      betRow(loser.id, -110, "lost", { confidenceScore: 1, reasoningQuality: "sound" }),
       // idle: pending only
       betRow(idle.id, 120, "pending"),
     ]);
 
+    currentClerkUserId = winner.clerkUserId;
     const rows = await fetchMine([winner.id, loser.id, idle.id]);
-    expect(rows.map((r) => r.userId)).toEqual([winner.id, loser.id, idle.id]);
+    expect(rows.map((r) => r.userId)).toEqual([loser.id, winner.id, idle.id]);
 
-    const w = rows[0];
-    expect(w.profit).toBe(150);
+    const w = rows[1];
+    expect(w.profit).toBeNull();
     expect(w.wins).toBe(1);
     expect(w.settledCount).toBe(1);
     expect(w.inPlayCount).toBe(1);
-    expect(w.roi).toBe(150);
+    expect(w.roi).toBeNull();
+    expect(w.totalWagered).toBeNull();
 
-    const l = rows[1];
-    expect(l.profit).toBe(-100);
+    const l = rows[0];
+    expect(l.profit).toBeNull();
+    expect(l.totalWagered).toBeNull();
+    expect(l.roi).toBeNull();
 
-    // idle has no settled plays: sorts below the loser despite profit 0 > -100
+    // idle has no settled plays and sorts below anyone with graded process
     const i = rows[2];
     expect(i.settledCount).toBe(0);
     expect(i.inPlayCount).toBe(1);
-    expect(i.profit).toBe(0);
+    expect(i.profit).toBeNull();
 
     // ranks are strictly increasing in returned order
-    expect(w.rank).toBeLessThan(l.rank);
+    expect(l.rank).toBeLessThan(w.rank);
     expect(l.rank).toBeLessThan(i.rank);
   });
 
@@ -183,11 +188,11 @@ describe("GET /workspace/leaderboard", () => {
 
     const [allRow] = await fetchMine([user.id], "all");
     expect(allRow.settledCount).toBe(2);
-    expect(allRow.profit).toBe(50);
+    expect(allRow.profit).toBeNull();
 
     const [weekRow] = await fetchMine([user.id], "week");
     expect(weekRow.settledCount).toBe(1);
-    expect(weekRow.profit).toBe(-100);
+    expect(weekRow.profit).toBeNull();
   });
 
   it("excludes dead-zone odds rows and fills flavor fields", async () => {
@@ -213,7 +218,7 @@ describe("GET /workspace/leaderboard", () => {
     expect(row.settledCount).toBe(4); // corrupted row excluded
     expect(row.wins).toBe(2);
     expect(row.losses).toBe(2);
-    expect(row.profit).toBe(80); // (250-100) + (230-100) + (0-100) + (0-100)
+    expect(row.profit).toBeNull();
     expect(row.currentStreakType).toBe("win");
     expect(row.currentStreak).toBe(2);
     expect(row.bestSport).toBe("NFL");

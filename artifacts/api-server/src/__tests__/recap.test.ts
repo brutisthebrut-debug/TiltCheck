@@ -77,8 +77,8 @@ describe("computeWeeklyRecap", () => {
 
   it("Sunday/Monday boundary: Sunday 23:59:59.999Z stays in the week, Monday 00:00:00.000Z moves to the next", () => {
     // WEEK = Mon 2026-07-06 → Sun 2026-07-12 (UTC)
-    const lastInstantOfSunday = bet({ settledAt: new Date("2026-07-12T23:59:59.999Z"), pick: "Sunday buzzer" });
-    const firstInstantOfMonday = bet({ settledAt: new Date("2026-07-13T00:00:00.000Z"), pick: "Monday opener" });
+    const lastInstantOfSunday = bet({ settledAt: new Date("2026-07-12T23:59:59.999Z"), pick: "Sunday buzzer", reasoningQuality: "sound", confidenceScore: 7 });
+    const firstInstantOfMonday = bet({ settledAt: new Date("2026-07-13T00:00:00.000Z"), pick: "Monday opener", reasoningQuality: "sound", confidenceScore: 7 });
 
     // The week ending Sunday 7/12 counts only the Sunday play
     const thisWeek = recap([lastInstantOfSunday, firstInstantOfMonday]);
@@ -109,16 +109,16 @@ describe("computeWeeklyRecap", () => {
     expect(r.crew.worstBeat).toBeNull();
   });
 
-  it("finds best win and worst beat, skipping dead-zone odds rows", () => {
-    const small = bet({ actualPayout: "150", stake: "100" });
-    const big = bet({ actualPayout: "400", stake: "100", pick: "Jets ML" });
-    const beat = bet({ status: "lost", actualPayout: "0", stake: "200", pick: "Under 44" });
-    const deadZone = bet({ odds: 50, actualPayout: "9999", stake: "1" }); // impossible price → ignored
+  it("finds best sound call and sound loss, skipping dead-zone odds rows", () => {
+    const small = bet({ actualPayout: "150", stake: "100", reasoningQuality: "sound", confidenceScore: 6 });
+    const big = bet({ actualPayout: "400", stake: "100", pick: "Jets ML", reasoningQuality: "flawed", confidenceScore: 9 });
+    const beat = bet({ status: "lost", actualPayout: "0", stake: "200", pick: "Under 44", reasoningQuality: "sound", confidenceScore: 8 });
+    const deadZone = bet({ odds: 50, actualPayout: "9999", stake: "1", reasoningQuality: "sound", confidenceScore: 10 });
     const r = recap([small, big, beat, deadZone]);
-    expect(r.personal.bestWin?.title).toContain("Jets ML");
-    expect(r.personal.bestWin?.amount).toBe(300);
+    expect(r.personal.bestWin?.title).toContain("Celtics -3");
+    expect(r.personal.bestWin?.amount).toBeNull();
     expect(r.personal.worstBeat?.title).toContain("Under 44");
-    expect(r.personal.worstBeat?.amount).toBe(-200);
+    expect(r.personal.worstBeat?.amount).toBeNull();
   });
 
   it("names the most expensive leak — worst sport beats a cheaper miss reason", () => {
@@ -143,20 +143,24 @@ describe("computeWeeklyRecap", () => {
     expect(r.personal.leak?.kind).toBe("sport"); // falls back to the sport bucket
   });
 
-  it("crew: winner by profit, biggest upset by highest winning plus-odds, worst beat by biggest loss", () => {
-    const ariWin = bet({ actualPayout: "190.91", stake: "100" }); // +90.91
-    const boUpset = bet({ userId: 2, odds: 320, actualPayout: "420", stake: "100", pick: "Dog ML" }); // +320
-    const boBeat = bet({ userId: 2, status: "lost", actualPayout: "0", stake: "500", pick: "Lock of the week" });
-    const r = recap([ariWin, boUpset, boBeat]);
-    expect(r.crew.winner?.userName).toBe("Ari"); // Bo netted -180
+  it("crew: Sharpest Week by process, Best Read Against the Grain, Sound Loss", () => {
+    const ariWin = bet({ actualPayout: "190.91", stake: "100", reasoningQuality: "sound", confidenceScore: 8 });
+    const ariLoss = bet({ status: "lost", actualPayout: "0", reasoningQuality: "sound", confidenceScore: 2, pick: "Sound loss" });
+    const boUpset = bet({ userId: 2, odds: 320, actualPayout: "420", stake: "100", pick: "Dog ML", reasoningQuality: "sound", confidenceScore: 4 });
+    const boLucky = bet({ userId: 2, odds: 400, actualPayout: "500", stake: "100", pick: "Lucky flawed", reasoningQuality: "flawed", confidenceScore: 2 });
+    const boBeat = bet({ userId: 2, status: "lost", actualPayout: "0", stake: "500", pick: "Lock of the week", reasoningQuality: "sound", confidenceScore: 7 });
+    const r = recap([ariWin, ariLoss, boUpset, boBeat, boLucky]);
+    expect(r.crew.winner?.userName).toBe("Ari");
+    expect(r.crew.winner?.profit).toBeNull();
     expect(r.crew.biggestUpset?.userName).toBe("Bo");
     expect(r.crew.biggestUpset?.odds).toBe(320);
-    expect(r.crew.worstBeat?.amount).toBe(-500);
+    expect(r.crew.biggestUpset?.amount).toBeNull();
+    expect(r.crew.worstBeat?.amount).toBeNull();
     expect(r.crew.worstBeat?.userName).toBe("Bo");
   });
 
-  it("favorite wins don't qualify as upsets", () => {
-    const favWin = bet({ odds: -300, actualPayout: "133", stake: "100" });
+  it("favorite or flawed wins don't qualify as Best Read Against the Grain", () => {
+    const favWin = bet({ odds: -300, actualPayout: "133", stake: "100", reasoningQuality: "sound" });
     const r = recap([favWin]);
     expect(r.crew.biggestUpset).toBeNull();
   });

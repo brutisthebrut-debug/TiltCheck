@@ -435,25 +435,23 @@ export default function Stats() {
 
   const sortedSportData = [...sportStats].sort((a, b) => (b.totalWagered ?? -1) - (a.totalWagered ?? -1)).slice(0, 7)
 
-  // ── Share card ──────────────────────────────────────────────────────────
-  // Best sport = highest ROI among sports with at least 3 decided bets
-  const bestSportRow = [...sportStats]
-    .filter((s) => s.wins + s.losses >= 3 && s.roi != null)
-    .sort((a, b) => (b.roi ?? -Infinity) - (a.roi ?? -Infinity))[0] ?? null
+  // ── Share card: process brag only. No ROI, streak, amount, or best-sport
+  // money claim leaves the room on this card.
+  const highConfidence = confidenceData.find((b) => b.confidenceRange === "7-10")
+  const lowConfidence = confidenceData.find((b) => b.confidenceRange === "1-3")
+  const calibrationSpread =
+    highConfidence && lowConfidence && highConfidence.totalBets >= 3 && lowConfidence.totalBets >= 3
+      ? Math.round((highConfidence.winRate - lowConfidence.winRate) * 10) / 10
+      : null
 
   const cardData = {
     displayName: activeUser?.displayName ?? "Bettor",
     avatarColor: activeUser?.avatarColor ?? "#6366f1",
-    roi: summary.roi,
-    winRate: summary.winRate,
-    currentStreak: summary.currentStreak,
-    currentStreakType: summary.currentStreakType,
+    calibrationSpread,
+    avgConfidence: summary.avgConfidence,
     wins: summary.straightBetRecord.wins + summary.parlayRecord.wins,
     losses: summary.straightBetRecord.losses + summary.parlayRecord.losses,
     pushes: summary.straightBetRecord.pushes + summary.parlayRecord.pushes,
-    bestSport: bestSportRow?.sport ?? null,
-    bestSportRoi: bestSportRow?.roi ?? null,
-    totalWagered: summary.totalWagered,
     filterLabel: sliceLabel() || "All time",
   }
 

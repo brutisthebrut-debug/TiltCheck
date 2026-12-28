@@ -1,5 +1,4 @@
 import { addDays, dayOf } from "@workspace/weeks";
-import { isValidAmericanOdds } from "./odds";
 
 /**
  * Badge engine — everything is computed from plays the crew already logs.
@@ -7,8 +6,8 @@ import { isValidAmericanOdds } from "./odds";
  * persisted in user_badges by the badges route the first time they qualify,
  * and are never revoked.
  *
- * Dead-zone-odds rows (American odds between -99 and +99) are excluded from
- * anything odds- or payout-based, exactly like the stats endpoints.
+ * Calibration excludes dead-zone-odds rows, exactly like the stats endpoints.
+ * Process badges never reward outcome, volume, or stake size.
  */
 
 export type BadgeDefinition = {
@@ -19,18 +18,18 @@ export type BadgeDefinition = {
 };
 
 export const BADGE_DEFINITIONS: BadgeDefinition[] = [
-  { id: "first_blood", name: "First Blood", emoji: "🩸", description: "Cashed your first winning play." },
-  { id: "hot_hand", name: "Hot Hand", emoji: "🔥", description: "Won 3 plays in a row." },
-  { id: "dog_whisperer", name: "Dog Whisperer", emoji: "🐕", description: "Cashed an underdog at +200 or longer." },
-  { id: "chalk_eater", name: "Chalk Eater", emoji: "🍦", description: "Won 5 plays laying -150 or heavier. Delicious chalk." },
-  { id: "degen_night", name: "Degen Night", emoji: "🎰", description: "Logged 3+ plays in a single day. We don't judge. Much." },
+  { id: "first_lock", name: "First Lock", emoji: "🔒", description: "Locked your first decision on the record." },
+  { id: "receipt_reader", name: "Receipt Reader", emoji: "🧾", description: "Reviewed 5 settled decisions." },
+  { id: "sound_loss", name: "Sound Loss", emoji: "🧭", description: "Graded a loss sound. Good process, bad bounce." },
+  { id: "honest_flawed", name: "Honest Flawed", emoji: "🪞", description: "Graded a win flawed. Luck does not get the crown." },
+  { id: "changed_mind", name: "Changed Mind", emoji: "↩️", description: "Added an append-only correction. Original stands, learning counts." },
   { id: "iron_bankroll", name: "Iron Bankroll", emoji: "🧊", description: "20 plays logged without ever staking more than 10% of your starting bankroll." },
-  { id: "parlay_prophet", name: "Parlay Prophet", emoji: "🔮", description: "Hit a parlay with 3+ legs." },
+  { id: "parlay_reviewed", name: "Parlay Reviewed", emoji: "🎞️", description: "Reviewed a settled parlay instead of pretending it never happened." },
   { id: "film_junkie", name: "Film Junkie", emoji: "🎬", description: "Wrote the honest post-game review on 10 settled plays." },
-  { id: "comeback_kid", name: "Comeback Kid", emoji: "🦅", description: "Snapped a 3+ loss skid with a win." },
-  { id: "sharp", name: "Certified Sharp", emoji: "🎯", description: "55%+ win rate across 20+ decided plays." },
-  { id: "week_warrior", name: "Week Warrior", emoji: "📅", description: "Logged plays 7 days in a row." },
-  { id: "bookkeeper", name: "Bookkeeper", emoji: "📒", description: "Every finished game graded — nothing overdue for 7 straight days." },
+  { id: "tilt_spotter", name: "Tilt Spotter", emoji: "🛑", description: "Named an emotional bet in your own review." },
+  { id: "calibration_club", name: "Calibration Club", emoji: "🎯", description: "Calibration score above 75 across 20+ decided plays." },
+  { id: "crew_regular", name: "Crew Regular", emoji: "📅", description: "Reviewed decisions in two different weeks. Missing a weekend costs nothing." },
+  { id: "bookkeeper", name: "Bookkeeper", emoji: "📒", description: "Every finished game graded, nothing overdue for 7 straight days." },
 ];
 
 const SETTLED = ["won", "lost", "push"];
@@ -45,6 +44,8 @@ export type PlayLike = {
   reasoningQuality: string | null;
   whatHappened: string | null;
   missReason: string | null;
+  confidenceScore?: number | null;
+  correctionNotes?: unknown;
 };
 
 export type BadgeInput = {
@@ -146,51 +147,21 @@ export function computeStreaks(input: BadgeInput): StreaksSummary {
 export function computeQualifiedBadges(input: BadgeInput): Set<string> {
   const today = input.today ?? dayOf(new Date());
   const earned = new Set<string>();
-
-  const validBets = input.bets.filter((b) => isValidAmericanOdds(b.odds));
-  const validParlays = input.parlays.filter((p) => isValidAmericanOdds(p.odds));
   const allPlays: PlayLike[] = [...input.bets, ...input.parlays];
-  const settledPlays = [...validBets, ...validParlays]
-    .filter((p) => SETTLED.includes(p.status))
-    .sort((a, b) => (a.settledAt?.getTime() ?? 0) - (b.settledAt?.getTime() ?? 0));
+  const settledPlays = allPlays.filter((p) => SETTLED.includes(p.status));
+  const reviewed = settledPlays.filter(
+    (p) =>
+      p.reasoningQuality != null ||
+      (p.whatHappened != null && p.whatHappened.trim() !== "") ||
+      (p.missReason != null && p.missReason !== "na"),
+  );
 
-  // first_blood — any settled win
-  if (settledPlays.some((p) => p.status === "won")) earned.add("first_blood");
+  if (allPlays.some((p) => p.status !== "void")) earned.add("first_lock");
+  if (reviewed.length >= 5) earned.add("receipt_reader");
+  if (settledPlays.some((p) => p.status === "lost" && p.reasoningQuality === "sound")) earned.add("sound_loss");
+  if (settledPlays.some((p) => p.status === "won" && p.reasoningQuality === "flawed")) earned.add("honest_flawed");
+  if (allPlays.some((p) => Array.isArray(p.correctionNotes) && p.correctionNotes.length > 0)) earned.add("changed_mind");
 
-  // hot_hand / comeback_kid — walk the settle order once
-  let winRun = 0;
-  let lossRun = 0;
-  for (const p of settledPlays) {
-    if (p.status === "won") {
-      winRun++;
-      if (winRun >= 3) earned.add("hot_hand");
-      if (lossRun >= 3) earned.add("comeback_kid");
-      lossRun = 0;
-    } else if (p.status === "lost") {
-      lossRun++;
-      winRun = 0;
-    } else {
-      winRun = 0; // push interrupts both runs
-      lossRun = 0;
-    }
-  }
-
-  // dog_whisperer — a straight-bet win at +200 or longer
-  if (validBets.some((b) => b.status === "won" && b.odds >= 200)) earned.add("dog_whisperer");
-
-  // chalk_eater — 5 straight-bet wins at -150 or heavier
-  if (validBets.filter((b) => b.status === "won" && b.odds <= -150).length >= 5)
-    earned.add("chalk_eater");
-
-  // degen_night — 3+ plays logged the same calendar day
-  const perDay: Record<string, number> = {};
-  for (const p of allPlays) {
-    const d = dayOf(p.createdAt);
-    perDay[d] = (perDay[d] ?? 0) + 1;
-    if (perDay[d] >= 3) earned.add("degen_night");
-  }
-
-  // iron_bankroll — 20+ plays, none staking more than 10% of starting bankroll
   if (
     input.startingBankroll > 0 &&
     allPlays.length >= 20 &&
@@ -198,29 +169,48 @@ export function computeQualifiedBadges(input: BadgeInput): Set<string> {
   )
     earned.add("iron_bankroll");
 
-  // parlay_prophet — a won parlay with 3+ legs
-  if (validParlays.some((p) => p.status === "won" && p.legCount >= 3)) earned.add("parlay_prophet");
+  if (
+    input.parlays.some(
+      (p) =>
+        SETTLED.includes(p.status) &&
+        (p.reasoningQuality != null ||
+          (p.whatHappened != null && p.whatHappened.trim() !== "") ||
+          (p.missReason != null && p.missReason !== "na")),
+    )
+  )
+    earned.add("parlay_reviewed");
 
-  // film_junkie — post-game review filled on 10 settled plays
-  const reviewed = allPlays.filter(
-    (p) =>
-      SETTLED.includes(p.status) &&
-      (p.reasoningQuality != null ||
-        (p.whatHappened != null && p.whatHappened.trim() !== "") ||
-        (p.missReason != null && p.missReason !== "na")),
-  );
   if (reviewed.length >= 10) earned.add("film_junkie");
+  if (settledPlays.some((p) => p.missReason === "emotional")) earned.add("tilt_spotter");
 
-  // sharp — 55%+ win rate over 20+ decided plays (pushes don't count)
-  const decided = settledPlays.filter((p) => p.status !== "push");
-  const wins = decided.filter((p) => p.status === "won").length;
-  if (decided.length >= 20 && wins / decided.length >= 0.55) earned.add("sharp");
+  const decided = settledPlays.filter(
+    (p) => (p.status === "won" || p.status === "lost") && (p.odds <= -100 || p.odds >= 100),
+  );
+  if (decided.length >= 20) {
+    const brier =
+      decided.reduce((acc, p) => {
+        const predicted = (p.confidenceScore ?? 5) / 10;
+        const outcome = p.status === "won" ? 1 : 0;
+        return acc + (predicted - outcome) ** 2;
+      }, 0) / decided.length;
+    const hasHigh = decided.some((p) => (p.confidenceScore ?? 5) >= 7);
+    const hasLow = decided.some((p) => (p.confidenceScore ?? 5) <= 3);
+    if ((1 - brier) * 100 > 75 && hasHigh && hasLow) earned.add("calibration_club");
+  }
 
-  // week_warrior / bookkeeper — streak-based. Bookkeeper additionally needs
-  // real grading history (at least one settled play), not a vacuous "nothing
-  // was ever overdue because nothing was ever at stake".
+  const reviewedWeeks = new Set(
+    reviewed
+      .map((p) => p.settledAt)
+      .filter((d): d is Date => d != null)
+      .map((d) => {
+        const day = dayOf(d);
+        const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
+        return addDays(day, -((dow + 6) % 7));
+      }),
+  );
+  if (reviewedWeeks.size >= 2) earned.add("crew_regular");
+
   const streaks = computeStreaks({ ...input, today });
-  if (streaks.longestLoggingStreakDays >= 7) earned.add("week_warrior");
   if (settledPlays.length > 0 && streaks.settleStreakDays >= 7) earned.add("bookkeeper");
 
   return earned;

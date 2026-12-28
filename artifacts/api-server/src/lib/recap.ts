@@ -125,8 +125,15 @@ export function computeWeeklyRecap(input: {
   const totalWagered = mine.reduce((acc, p) => acc + Number(p.row.stake), 0);
   const profit = mine.reduce((acc, p) => acc + net(p.row), 0);
 
-  const best = mine.reduce<(typeof mine)[0] | null>((b, p) => (net(p.row) > (b ? net(b.row) : 0) ? p : b), null);
-  const worst = mine.reduce<(typeof mine)[0] | null>((w, p) => (net(p.row) < (w ? net(w.row) : 0) ? p : w), null);
+  // Personal highlights are process awards, not amount awards.
+  const best =
+    mine
+      .filter((p) => p.row.status === "won" && p.row.reasoningQuality === "sound")
+      .sort((a, b) => (b.row.confidenceScore ?? 0) - (a.row.confidenceScore ?? 0) || b.row.odds - a.row.odds)[0] ?? null;
+  const worst =
+    mine
+      .filter((p) => p.row.status === "lost" && p.row.reasoningQuality === "sound")
+      .sort((a, b) => (b.row.confidenceScore ?? 0) - (a.row.confidenceScore ?? 0) || b.row.odds - a.row.odds)[0] ?? null;
 
   // ── Leak: the week's most expensive pattern ──
   const candidates: RecapLeak[] = [];
@@ -166,25 +173,58 @@ export function computeWeeklyRecap(input: {
 
   const leak = candidates.sort((a, b) => (a.amount ?? 0) - (b.amount ?? 0))[0] ?? null;
 
-  // ── Crew ──
-  const byUser = new Map<number, { profit: number; wins: number; losses: number }>();
+  // ── Crew: process awards only. Field names stay for API compatibility;
+  // winner means Sharpest Week, biggestUpset means Best Read Against the
+  // Grain, worstBeat means Sound Loss of the Week.
+  const processScore = (plays: typeof settledInWeek) => {
+    if (plays.length === 0) return -1;
+    const decided = plays.filter((p) => p.row.status === "won" || p.row.status === "lost");
+    const calibration =
+      decided.length > 0
+        ? (1 -
+            decided.reduce((acc, p) => {
+              const predicted = (p.row.confidenceScore ?? 5) / 10;
+              const outcome = p.row.status === "won" ? 1 : 0;
+              return acc + (predicted - outcome) ** 2;
+            }, 0) /
+              decided.length) *
+          100
+        : 0;
+    const reviewed = plays.filter(
+      (p) => p.row.reasoningQuality != null || (p.row.missReason != null && p.row.missReason !== "na"),
+    ).length;
+    const honest = plays.filter(
+      (p) =>
+        (p.row.status === "lost" && p.row.reasoningQuality === "sound") ||
+        (p.row.status === "won" && p.row.reasoningQuality === "flawed"),
+    ).length;
+    return calibration * 0.5 + (reviewed / plays.length) * 30 + (honest / plays.length) * 20;
+  };
+  const byUser = new Map<number, typeof settledInWeek>();
   for (const p of settledInWeek) {
-    const u = byUser.get(p.row.userId) ?? { profit: 0, wins: 0, losses: 0 };
-    u.profit += net(p.row);
-    if (p.row.status === "won") u.wins++;
-    else if (p.row.status === "lost") u.losses++;
-    byUser.set(p.row.userId, u);
+    const list = byUser.get(p.row.userId) ?? [];
+    list.push(p);
+    byUser.set(p.row.userId, list);
   }
-  const winnerEntry = [...byUser.entries()].sort((a, b) => b[1].profit - a[1].profit || b[1].wins - a[1].wins)[0] ?? null;
+  const winnerEntry =
+    [...byUser.entries()].sort(
+      (a, b) => processScore(b[1]) - processScore(a[1]) || b[1].length - a[1].length,
+    )[0] ?? null;
+  const winnerWins = winnerEntry?.[1].filter((p) => p.row.status === "won").length ?? 0;
+  const winnerLosses = winnerEntry?.[1].filter((p) => p.row.status === "lost").length ?? 0;
 
-  const upset = settledInWeek
-    .filter((p) => p.row.status === "won" && p.row.odds >= 100)
-    .sort((a, b) => b.row.odds - a.row.odds)[0] ?? null;
+  const upset =
+    settledInWeek
+      .filter((p) => p.row.status === "won" && p.row.reasoningQuality === "sound" && p.row.odds >= 100)
+      .sort((a, b) => b.row.odds - a.row.odds)[0] ?? null;
 
-  const crewWorst = settledInWeek.reduce<(typeof settledInWeek)[0] | null>(
-    (w, p) => (net(p.row) < (w ? net(w.row) : 0) ? p : w),
-    null,
-  );
+  const crewWorst =
+    settledInWeek
+      .filter((p) => p.row.status === "lost" && p.row.reasoningQuality === "sound")
+      .sort(
+        (a, b) =>
+          (b.row.confidenceScore ?? 0) - (a.row.confidenceScore ?? 0) || b.row.odds - a.row.odds,
+      )[0] ?? null;
 
   return {
     weekStart,
@@ -199,8 +239,8 @@ export function computeWeeklyRecap(input: {
       profit: round2(profit),
       totalWagered: round2(totalWagered),
       roi: totalWagered > 0 ? round2((profit / totalWagered) * 100) : 0,
-      bestWin: best && net(best.row) > 0 ? toRecapPlay(best.row, best.type) : null,
-      worstBeat: worst && net(worst.row) < 0 ? toRecapPlay(worst.row, worst.type) : null,
+      bestWin: best ? { ...toRecapPlay(best.row, best.type), amount: null } : null,
+      worstBeat: worst ? { ...toRecapPlay(worst.row, worst.type), amount: null } : null,
       leak,
     },
     crew: {
@@ -208,13 +248,13 @@ export function computeWeeklyRecap(input: {
         ? {
             userId: winnerEntry[0],
             userName: nameOf.get(winnerEntry[0]) ?? "Unknown",
-            profit: round2(winnerEntry[1].profit),
-            wins: winnerEntry[1].wins,
-            losses: winnerEntry[1].losses,
+            profit: null,
+            wins: winnerWins,
+            losses: winnerLosses,
           }
         : null,
-      biggestUpset: upset ? toRecapPlay(upset.row, upset.type) : null,
-      worstBeat: crewWorst && net(crewWorst.row) < 0 ? toRecapPlay(crewWorst.row, crewWorst.type) : null,
+      biggestUpset: upset ? { ...toRecapPlay(upset.row, upset.type), amount: null } : null,
+      worstBeat: crewWorst ? { ...toRecapPlay(crewWorst.row, crewWorst.type), amount: null } : null,
     },
   };
 }
@@ -225,7 +265,7 @@ export function computeWeeklyRecap(input: {
  * Money (profit, wagered, ROI, play amounts, leak amount, crew winner
  * profit) is owner-only: every amount belonging to someone other than the
  * viewer becomes null. Null renders as Hidden in the UI, never $0.
- * Winner ranking is unchanged here; re-ranking is a separate decision.
+ * Crew winner ranking is process-based; money never orders the receipt.
  */
 export function redactWeeklyRecapForViewer(recap: WeeklyRecap, viewerId: number): WeeklyRecap {
   const redactPlay = (play: RecapPlay | null): RecapPlay | null =>

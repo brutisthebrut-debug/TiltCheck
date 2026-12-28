@@ -71,16 +71,16 @@ function makeRecap(
   }
 }
 
-const bestWin = { title: "Chiefs -3", amount: 150, odds: -110 } as NonNullable<WeeklyRecapPersonal["bestWin"]>
-const worstBeat = { title: "Lakers ML", amount: -200, odds: 120 } as NonNullable<WeeklyRecapPersonal["worstBeat"]>
+const bestWin = { title: "Chiefs -3", amount: null, odds: -110, reasoningQuality: "sound" } as NonNullable<WeeklyRecapPersonal["bestWin"]>
+const worstBeat = { title: "Lakers ML", amount: null, odds: 120, reasoningQuality: "sound" } as NonNullable<WeeklyRecapPersonal["worstBeat"]>
 
 function makeLeak(kind: string, label: string): NonNullable<WeeklyRecapPersonal["leak"]> {
   return { kind, label, amount: -85, count: 3 } as NonNullable<WeeklyRecapPersonal["leak"]>
 }
 
-const crewWinner = { userId: 2, userName: "Dana", wins: 4, losses: 1, profit: 220 } as NonNullable<WeeklyRecap["crew"]["winner"]>
-const crewUpset = { userId: 3, userName: "Marco", title: "12-leg parlay", odds: 900, amount: 450 } as NonNullable<WeeklyRecap["crew"]["biggestUpset"]>
-const crewBeat = { userId: 4, userName: "Sam", title: "Jets +7", amount: -300 } as NonNullable<WeeklyRecap["crew"]["worstBeat"]>
+const crewWinner = { userId: 2, userName: "Dana", wins: 4, losses: 1, profit: null } as NonNullable<WeeklyRecap["crew"]["winner"]>
+const crewUpset = { userId: 3, userName: "Marco", title: "12-leg parlay", odds: 900, amount: null, reasoningQuality: "sound" } as NonNullable<WeeklyRecap["crew"]["biggestUpset"]>
+const crewBeat = { userId: 4, userName: "Sam", title: "Jets +7", amount: null, odds: -110, reasoningQuality: "sound" } as NonNullable<WeeklyRecap["crew"]["worstBeat"]>
 
 function queryResult<T>(data: T | undefined, opts: { isLoading?: boolean } = {}) {
   return {
@@ -161,21 +161,23 @@ describe("Recap personal highlight cards", () => {
 // ── Reasoning-quality flavored copy ──────────────────────────────────────────
 
 describe("Recap highlight copy reflects the bettor's own reasoning grade", () => {
-  it("calls a flawed-reasoning best win luck", () => {
-    setRecap(makeRecap({ bestWin: { ...bestWin, reasoningQuality: "flawed" } }))
+  it("calls a sound best call process, with no amount", () => {
+    setRecap(makeRecap({ bestWin }))
     renderRecap()
 
     const card = screen.getByTestId("card-recap-best-win")
-    expect(card.textContent).toContain("that's called luck")
+    expect(card.textContent).toContain("Best sound call")
+    expect(card.textContent).toContain("Sound reasoning")
+    expect(card.textContent).not.toContain("$")
   })
 
-  it("keeps the default best-win line when reasoning was not graded flawed", () => {
-    setRecap(makeRecap({ bestWin: { ...bestWin, reasoningQuality: null } }))
+  it("does not turn a sound call into a money brag", () => {
+    setRecap(makeRecap({ bestWin }))
     renderRecap()
 
     const card = screen.getByTestId("card-recap-best-win")
-    expect(card.textContent).toContain("bring up all month")
-    expect(card.textContent).not.toContain("that's called luck")
+    expect(card.textContent).not.toContain("bring up all month")
+    expect(card.textContent).not.toContain("$")
   })
 
   it("calls a sound-reasoning worst beat a bad beat, not a bad call", () => {
@@ -186,13 +188,14 @@ describe("Recap highlight copy reflects the bettor's own reasoning grade", () =>
     expect(card.textContent).toContain("Bad beat, not a bad call")
   })
 
-  it("keeps the default worst-beat line when reasoning was not graded sound", () => {
+  it("labels a sound loss without an amount", () => {
     setRecap(makeRecap({ worstBeat }))
     renderRecap()
 
     const card = screen.getByTestId("card-recap-worst-beat")
-    expect(card.textContent).toContain("staying in the record")
-    expect(card.textContent).not.toContain("not a bad call")
+    expect(card.textContent).toContain("Sound loss")
+    expect(card.textContent).toContain("Good process, bad bounce")
+    expect(card.textContent).not.toContain("$")
   })
 })
 
@@ -251,7 +254,7 @@ describe("Recap crew section", () => {
 
     expect(screen.queryByTestId("card-recap-crew-empty")).toBeNull()
     const card = screen.getByTestId("card-recap-crew-winner")
-    expect(card.textContent).toContain("Dana won the week")
+    expect(card.textContent).toContain("Dana is Sharpest Week")
     expect(card.textContent).not.toContain("(that's you)")
     expect(screen.queryByTestId("card-recap-crew-upset")).toBeNull()
     expect(screen.queryByTestId("card-recap-crew-beat")).toBeNull()
@@ -262,7 +265,7 @@ describe("Recap crew section", () => {
     renderRecap()
 
     const card = screen.getByTestId("card-recap-crew-winner")
-    expect(card.textContent).toContain("Test Bettor won the week (that's you)")
+    expect(card.textContent).toContain("Test Bettor is Sharpest Week (that's you)")
   })
 
   it("shows all three crew cards when winner, upset, and beat are all present", () => {
@@ -272,14 +275,14 @@ describe("Recap crew section", () => {
     expect(screen.queryByTestId("card-recap-crew-empty")).toBeNull()
     expect(screen.getByTestId("card-recap-crew-winner")).toBeTruthy()
     const upset = screen.getByTestId("card-recap-crew-upset")
-    expect(upset.textContent).toContain("Marco hit")
+    expect(upset.textContent).toContain("Marco had the Best Read Against the Grain")
     const beat = screen.getByTestId("card-recap-crew-beat")
-    expect(beat.textContent).toContain("Sam took the week's worst beat")
+    expect(beat.textContent).toContain("Sam owns the Sound Loss of the Week")
   })
 })
 
 describe("Recap crew amounts hidden", () => {
-  it("renders Hidden, never $0, when crew amounts are null", () => {
+  it("renders process copy, never amounts, when crew amounts are null", () => {
     setRecap(
       makeRecap(
         {},
@@ -292,11 +295,13 @@ describe("Recap crew amounts hidden", () => {
     )
     renderRecap()
 
-    expect(screen.getByTestId("card-recap-crew-winner").textContent).toContain("Hidden")
-    expect(screen.getByTestId("card-recap-crew-upset").textContent).toContain("Hidden")
-    expect(screen.getByTestId("card-recap-crew-beat").textContent).toContain("Hidden")
+    expect(screen.getByTestId("card-recap-crew-winner").textContent).toContain("graded on process")
+    expect(screen.getByTestId("card-recap-crew-upset").textContent).toContain("amounts hidden")
+    expect(screen.getByTestId("card-recap-crew-beat").textContent).toContain("good process")
     expect(screen.getByTestId("card-recap-crew-winner").textContent).not.toContain("$0")
     expect(screen.getByTestId("card-recap-crew-upset").textContent).not.toContain("$0")
-    expect(screen.getByTestId("card-recap-crew-beat").textContent).not.toContain("$0")
+    expect(screen.getByTestId("card-recap-crew-beat").textContent).not.toContain("$")
+    expect(screen.getByTestId("card-recap-crew-winner").textContent).not.toContain("$")
+    expect(screen.getByTestId("card-recap-crew-upset").textContent).not.toContain("$")
   })
 })

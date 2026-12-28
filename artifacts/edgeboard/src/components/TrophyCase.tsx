@@ -5,8 +5,7 @@ import { Trophy, Lock } from "lucide-react"
 
 /**
  * The trophy case: every badge in the book, earned or not. Earned ones glow
- * with their date; locked ones show exactly what it takes — so streaks and
- * badges are browsable ambitions, not just one-off toasts.
+ * with their date; locked ones show exactly what it takes — so process badges are browsable ambitions, not just one-off toasts.
  */
 export function TrophyCase({ userId }: { userId: number }) {
   const { data: badges = [], isLoading, isError } = useGetUserBadges(userId, {
@@ -31,7 +30,7 @@ export function TrophyCase({ userId }: { userId: number }) {
         </div>
         <CardDescription>
           {earned.length === 0
-            ? `${badges.length} badges up for grabs. Every one has a price — here's the menu.`
+            ? `${badges.length} badges up for grabs. Every one rewards process, not profit.`
             : `${earned.length} of ${badges.length} claimed. The grey ones are still on the table.`}
         </CardDescription>
       </CardHeader>

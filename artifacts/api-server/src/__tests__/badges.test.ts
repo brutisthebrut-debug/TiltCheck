@@ -6,7 +6,7 @@
  *  - GET /users/:id/badges awards on read, persists, never revokes, and is
  *    idempotent; unknown user is 404
  *  - GET /stats/streaks returns the signed-in crew member's numbers
- *  - dead-zone odds rows don't feed odds-based badges
+ *  - retired outcome and volume badges never qualify
  */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import request from "supertest";
@@ -71,6 +71,8 @@ function play(over: Partial<BadgeInput["bets"][0]> = {}): BadgeInput["bets"][0] 
     reasoningQuality: null,
     whatHappened: null,
     missReason: null,
+    confidenceScore: 5,
+    correctionNotes: [],
     gameDate: TODAY,
     ...over,
   };
@@ -81,81 +83,65 @@ function input(bets: BadgeInput["bets"], parlays: BadgeInput["parlays"] = []): B
 }
 
 describe("computeQualifiedBadges", () => {
-  it("awards first_blood on a single win, nothing on a loss", () => {
-    expect(computeQualifiedBadges(input([play()]))).toContain("first_blood");
-    expect(computeQualifiedBadges(input([play({ status: "lost" })]))).not.toContain("first_blood");
+  it("awards process badges and retires outcome and volume badges", () => {
+    const plays = [
+      play({ status: "won", reasoningQuality: "flawed" }),
+      play({ status: "lost", reasoningQuality: "sound", missReason: "emotional" }),
+      play({ status: "won", reasoningQuality: "sound" }),
+      play({ status: "lost", reasoningQuality: "flawed" }),
+      play({ status: "push", reasoningQuality: "sound", correctionNotes: [{ note: "changed mind" }] }),
+    ];
+    const earned = computeQualifiedBadges(input(plays));
+    expect(earned).toContain("first_lock");
+    expect(earned).toContain("receipt_reader");
+    expect(earned).toContain("sound_loss");
+    expect(earned).toContain("honest_flawed");
+    expect(earned).toContain("changed_mind");
+    expect(earned).toContain("tilt_spotter");
+    for (const retired of ["first_blood", "hot_hand", "dog_whisperer", "chalk_eater", "degen_night", "parlay_prophet", "comeback_kid", "sharp", "week_warrior"]) {
+      expect(earned).not.toContain(retired);
+    }
   });
 
-  it("hot_hand needs 3 consecutive wins in settle order; push breaks the run", () => {
-    const t = (h: number) => new Date(`${TODAY}T0${h}:00:00Z`);
-    const three = [play({ settledAt: t(1) }), play({ settledAt: t(2) }), play({ settledAt: t(3) })];
-    expect(computeQualifiedBadges(input(three))).toContain("hot_hand");
-    const broken = [play({ settledAt: t(1) }), play({ status: "push", settledAt: t(2) }), play({ settledAt: t(3) }), play({ settledAt: t(4) })];
-    expect(computeQualifiedBadges(input(broken))).not.toContain("hot_hand");
-  });
-
-  it("comeback_kid: win right after 3+ losses", () => {
-    const t = (h: number) => new Date(`${TODAY}T0${h}:00:00Z`);
-    const plays = [1, 2, 3].map((h) => play({ status: "lost", settledAt: t(h) }));
-    expect(computeQualifiedBadges(input(plays))).not.toContain("comeback_kid");
-    expect(computeQualifiedBadges(input([...plays, play({ settledAt: t(4) })]))).toContain("comeback_kid");
-  });
-
-  it("dog_whisperer needs a +200 win; dead-zone odds are ignored", () => {
-    expect(computeQualifiedBadges(input([play({ odds: 200 })]))).toContain("dog_whisperer");
-    expect(computeQualifiedBadges(input([play({ odds: 150 })]))).not.toContain("dog_whisperer");
-    // odds 50 is a dead-zone row — must not count for anything odds-based
-    expect(computeQualifiedBadges(input([play({ odds: 50 })]))).not.toContain("dog_whisperer");
-  });
-
-  it("chalk_eater: 5 wins at -150 or heavier", () => {
-    const four = Array.from({ length: 4 }, () => play({ odds: -200 }));
-    expect(computeQualifiedBadges(input(four))).not.toContain("chalk_eater");
-    expect(computeQualifiedBadges(input([...four, play({ odds: -150 })]))).toContain("chalk_eater");
-  });
-
-  it("degen_night: 3 plays logged the same day", () => {
-    const two = [play(), play()];
-    expect(computeQualifiedBadges(input(two))).not.toContain("degen_night");
-    expect(computeQualifiedBadges(input([...two, play()]))).toContain("degen_night");
-  });
-
-  it("iron_bankroll: 20 plays all staking ≤10% of starting bankroll", () => {
+  it("iron_bankroll: 20 plays all staking at most 10% of starting bankroll", () => {
     const disciplined = Array.from({ length: 20 }, () => play({ stake: "100" }));
     expect(computeQualifiedBadges(input(disciplined))).toContain("iron_bankroll");
     const oneGreedy = [...disciplined.slice(1), play({ stake: "101" })];
     expect(computeQualifiedBadges(input(oneGreedy))).not.toContain("iron_bankroll");
   });
 
-  it("parlay_prophet: won parlay with 3+ legs", () => {
-    const parlay = { ...play({}), legCount: 3, lastLegGameDate: TODAY };
+  it("parlay_reviewed and film_junkie reward review, not parlay outcome", () => {
+    const parlay = { ...play({ status: "lost", reasoningQuality: "sound" }), legCount: 3, lastLegGameDate: TODAY };
     delete (parlay as Record<string, unknown>).gameDate;
-    expect(computeQualifiedBadges(input([], [parlay]))).toContain("parlay_prophet");
-    expect(computeQualifiedBadges(input([], [{ ...parlay, legCount: 2 }]))).not.toContain("parlay_prophet");
-  });
-
-  it("film_junkie: 10 settled plays with a review", () => {
+    expect(computeQualifiedBadges(input([], [parlay]))).toContain("parlay_reviewed");
     const reviewed = Array.from({ length: 10 }, () => play({ reasoningQuality: "sound" }));
     expect(computeQualifiedBadges(input(reviewed))).toContain("film_junkie");
-    // missReason "na" carries no signal
     const naOnly = Array.from({ length: 10 }, () => play({ missReason: "na" }));
     expect(computeQualifiedBadges(input(naOnly))).not.toContain("film_junkie");
   });
 
-  it("sharp: 55%+ win rate over 20+ decided plays, pushes excluded", () => {
-    const t = (i: number) => new Date(new Date(`${TODAY}T00:00:00Z`).getTime() + i * 60000);
-    const wins = Array.from({ length: 12 }, (_, i) => play({ settledAt: t(i) }));
-    const losses = Array.from({ length: 8 }, (_, i) => play({ status: "lost", settledAt: t(20 + i) }));
-    expect(computeQualifiedBadges(input([...wins, ...losses]))).toContain("sharp"); // 12/20 = 60%
-    const losses10 = Array.from({ length: 10 }, (_, i) => play({ status: "lost", settledAt: t(20 + i) }));
-    expect(computeQualifiedBadges(input([...wins.slice(0, 10), ...losses10]))).not.toContain("sharp"); // 50%
+  it("calibration_club needs calibration, not win rate", () => {
+    const calibrated = [
+      ...Array.from({ length: 10 }, () => play({ status: "won", confidenceScore: 9 })),
+      ...Array.from({ length: 10 }, () => play({ status: "lost", confidenceScore: 1 })),
+    ];
+    expect(computeQualifiedBadges(input(calibrated))).toContain("calibration_club");
+    const lucky = Array.from({ length: 20 }, () => play({ status: "won", confidenceScore: 1 }));
+    expect(computeQualifiedBadges(input(lucky))).not.toContain("calibration_club");
+    const allFives = [
+      ...Array.from({ length: 10 }, () => play({ status: "won", confidenceScore: 5 })),
+      ...Array.from({ length: 10 }, () => play({ status: "lost", confidenceScore: 5 })),
+    ];
+    expect(computeQualifiedBadges(input(allFives))).not.toContain("calibration_club");
   });
 
-  it("week_warrior: plays logged 7 consecutive days (any 7, not just current)", () => {
-    const days = ["2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07"];
-    const plays = days.map((d) => play({ createdAt: new Date(`${d}T12:00:00Z`), status: "pending", settledAt: null, gameDate: d }));
-    expect(computeQualifiedBadges(input(plays))).toContain("week_warrior");
-    expect(computeQualifiedBadges(input(plays.slice(0, 6)))).not.toContain("week_warrior");
+  it("crew_regular rewards reviewed decisions in two weeks, no consecutive-day streak", () => {
+    const plays = [
+      play({ createdAt: new Date("2026-07-01T12:00:00Z"), settledAt: new Date("2026-07-01T18:00:00Z"), reasoningQuality: "sound", gameDate: "2026-07-01" }),
+      play({ createdAt: new Date("2026-07-10T12:00:00Z"), settledAt: new Date("2026-07-10T18:00:00Z"), reasoningQuality: "flawed", gameDate: "2026-07-10" }),
+    ];
+    expect(computeQualifiedBadges(input(plays))).toContain("crew_regular");
+    expect(computeQualifiedBadges(input(plays.slice(0, 1)))).not.toContain("crew_regular");
   });
 });
 
@@ -231,16 +217,16 @@ describe("GET /users/:id/badges", () => {
     const res = await request(app).get(`/api/users/${user.id}/badges`);
     expect(res.status).toBe(200);
     const byId = Object.fromEntries(res.body.map((b: { id: string; earnedAt: string | null }) => [b.id, b.earnedAt]));
-    expect(byId.first_blood).toBeTruthy();
-    expect(byId.dog_whisperer).toBeTruthy();
-    expect(byId.hot_hand).toBeNull();
+    expect(byId.first_lock).toBeTruthy();
+    expect(byId.dog_whisperer).toBeUndefined();
+    expect(byId.receipt_reader).toBeNull();
 
     // Idempotent: second read returns the same earnedAt, no duplicate rows
     const res2 = await request(app).get(`/api/users/${user.id}/badges`);
     const byId2 = Object.fromEntries(res2.body.map((b: { id: string; earnedAt: string | null }) => [b.id, b.earnedAt]));
-    expect(byId2.first_blood).toBe(byId.first_blood);
+    expect(byId2.first_lock).toBe(byId.first_lock);
     const rows = await db.select().from(userBadgesTable).where(eq(userBadgesTable.userId, user.id));
-    expect(rows.filter((r) => r.badgeId === "first_blood")).toHaveLength(1);
+    expect(rows.filter((r) => r.badgeId === "first_lock")).toHaveLength(1);
   });
 
   it("404s for a user that doesn't exist", async () => {

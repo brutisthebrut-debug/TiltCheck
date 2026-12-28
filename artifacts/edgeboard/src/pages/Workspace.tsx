@@ -13,12 +13,10 @@ import {
 } from "@workspace/api-client-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { formatCurrency, formatOdds, formatDate } from "@/lib/format"
-import { Trophy, Flame, Snowflake, Swords, Users, Crown, X, Layers, Link2 } from "lucide-react"
+import { formatOdds, formatDate } from "@/lib/format"
+import { Trophy, Swords, Users, Crown, X, Layers, Link2 } from "lucide-react"
 import { QueryErrorCard } from "@/components/QueryErrorCard"
-import { UpgradeCard } from "@/components/UpgradeCard"
 import { TrophyCase } from "@/components/TrophyCase"
-import { useProStatus } from "@/hooks/use-pro"
 import { useCrews, getCrewActionsEnabled } from "@/hooks/use-crews"
 import { CrewSwitcher } from "@/components/CrewSwitcher"
 import { Button } from "@/components/ui/button"
@@ -34,10 +32,8 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "all", label: "All Time" },
 ]
 
-// Two ways to win the board: run the hottest (richest) or make the best
-// decisions (sharpest). Profit ranking stays untouched — sharpest is a
-// client-side re-sort on the decision-quality numbers the API now returns.
-type RankBy = "richest" | "sharpest"
+// Process brag is the board: calibration first, then review discipline,
+// then sound calls. Profit ordering and Richest are retired.
 
 /** Sharpest = calibration first, then post-mortem discipline, then honesty about sound calls. Nulls sink. */
 function sharpestSort(a: LeaderboardEntry, b: LeaderboardEntry): number {
@@ -59,17 +55,16 @@ const MISS_REASON_LABELS: Record<string, string> = {
   normal_variance: "plain variance",
 }
 
-/** One human line per row: streak, best sport, favorite mistake. */
+/** One human process line per row: reviews, sound calls, favorite mistake. */
 function flavorLine(e: LeaderboardEntry): string {
   const bits: string[] = []
-  if (e.currentStreakType === "win" && e.currentStreak >= 2) bits.push(`${e.currentStreak}W heater`)
-  else if (e.currentStreakType === "loss" && e.currentStreak >= 2) bits.push(`${e.currentStreak}L skid`)
-  if (e.bestSport) bits.push(`best in ${e.bestSport}`)
+  if (e.postmortemRate != null) bits.push(`${e.postmortemRate.toFixed(0)}% reviewed`)
+  if (e.soundRate != null) bits.push(`${e.soundRate.toFixed(0)}% sound`)
   if (e.favoriteMistake && MISS_REASON_LABELS[e.favoriteMistake])
     bits.push(`weakness: ${MISS_REASON_LABELS[e.favoriteMistake]}`)
   if (bits.length === 0) {
-    if (e.settledCount === 0) return e.inPlayCount > 0 ? "all in play — nothing graded yet" : "hasn't put anything on the record"
-    return "quietly grinding"
+    if (e.settledCount === 0) return e.inPlayCount > 0 ? "all in play, nothing graded yet" : "hasn't put anything on the record"
+    return "quietly grading"
   }
   return bits.join(" · ")
 }
@@ -94,19 +89,17 @@ export default function Workspace() {
   const demo = typeof window !== "undefined" && window.location.pathname.startsWith("/demo/")
   const { activeUser } = useUser()
   const [period, setPeriod] = useState<Period>("all")
-  const [rankBy, setRankBy] = useState<RankBy>("sharpest")
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
   const { data: board = [], isLoading, isError, refetch, isRefetching } = useGetWorkspaceLeaderboard(
     { period },
     { query: { queryKey: getGetWorkspaceLeaderboardQueryKey({ period }) } },
   )
-  // Head-to-head is a Pro surface — the compare query stays off for free
-  // accounts so the 402 never hits the error machinery.
-  const { isPro, isProLoading, isProUnknown } = useProStatus()
+  // Basic head-to-head is free inside the crew. Depth can be paid later;
+  // the banter surface cannot be a paywall demo nobody reaches.
   const { data: comparisons = [] } = useCompareWorkspaceMembers(
     { period },
-    { query: { enabled: isPro, queryKey: getCompareWorkspaceMembersQueryKey({ period }) } },
+    { query: { queryKey: getCompareWorkspaceMembersQueryKey({ period }) } },
   )
   const { data: friendBets = [], isLoading: isFriendBetsLoading } = useListBets(
     { userId: selectedId, limit: 5 },
@@ -189,12 +182,12 @@ export default function Workspace() {
           <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
           <p className="text-muted-foreground mt-1">
             {activeCrew
-              ? <>Who's up, who's down, who should stop betting parlays — <span className="text-foreground font-medium" data-testid="text-active-crew-name">{activeCrew.name}</span> edition.</>
-              : "Who's up, who's down, who should stop betting parlays."}
+              ? <>Who read it best, who reviewed it, who owns the receipts — <span className="text-foreground font-medium" data-testid="text-active-crew-name">{activeCrew.name}</span> edition.</>
+              : "Who read it best, who reviewed it, who owns the receipts."}
           </p>
           {demo && (
             <p className="mt-2 text-xs font-medium text-primary" data-testid="text-demo-fictional-amounts">
-              Demo crew, fictional amounts. Sharpest opens first; in a real crew, other people&apos;s amounts stay hidden.
+              Demo crew, fictional people. Process only; amounts stay hidden.
             </p>
           )}
           {activeCrew && crewActionsEnabled && (
@@ -223,27 +216,6 @@ export default function Workspace() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-border/60 bg-card p-1" role="tablist" aria-label="Rank by">
-            {([
-              { value: "sharpest", label: "Sharpest" },
-              { value: "richest", label: "Richest" },
-            ] as { value: RankBy; label: string }[]).map((r) => (
-              <button
-                key={r.value}
-                role="tab"
-                aria-selected={rankBy === r.value}
-                onClick={() => setRankBy(r.value)}
-                data-testid={`tab-rank-${r.value}`}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
-                  rankBy === r.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
           <div className="flex rounded-lg border border-border/60 bg-card p-1" role="tablist" aria-label="Time period">
             {PERIODS.map((p) => (
               <button
@@ -307,17 +279,15 @@ export default function Workspace() {
               <CardTitle className="text-base">Crew Rankings</CardTitle>
             </div>
             <CardDescription>
-              {rankBy === "richest"
-                ? `${demo ? "Fictional demo amounts. " : ""}Settled results only — pending plays count as "in play", not rank. Tap a friend for the head-to-head.`
-                : "Ranked by calibration — how well their stated confidence matched reality. Anyone can run hot; being right about being right is the hard part."}
+              Sharpest only. Ranked by calibration, review discipline, and sound calls. Amounts hidden. Roast the rationale, not the bankroll.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {(rankBy === "richest" ? board : [...board].sort(sharpestSort)).map((e, i) => {
+            {[...board].sort(sharpestSort).map((e, i) => {
               const isYou = e.userId === activeUser?.id
               const isSelected = e.userId === selectedId
               const clickable = !isYou
-              const displayRank = rankBy === "richest" ? e.rank : i + 1
+              const displayRank = i + 1
               return (
                 <button
                   key={e.userId}
@@ -346,12 +316,6 @@ export default function Workspace() {
                       {isYou && (
                         <Badge className="text-[9px] px-1.5 py-0 uppercase" variant="outline">You</Badge>
                       )}
-                      {e.currentStreakType === "win" && e.currentStreak >= 2 && (
-                        <Flame className="h-4 w-4 text-[#ff9900] drop-shadow-[0_0_6px_rgba(255,153,0,0.8)] shrink-0" />
-                      )}
-                      {e.currentStreakType === "loss" && e.currentStreak >= 2 && (
-                        <Snowflake className="h-4 w-4 text-chart-3 drop-shadow-[0_0_6px_hsl(var(--chart-3)/0.8)] shrink-0" />
-                      )}
                       {e.badges.length > 0 && (
                         <span className="hidden min-[420px]:flex shrink-0 items-center gap-0.5 text-sm leading-none" data-testid={`badges-user-${e.userId}`}>
                           {e.badges.map((b) => (
@@ -362,32 +326,6 @@ export default function Workspace() {
                     </div>
                     <p className="text-xs text-muted-foreground truncate">{flavorLine(e)}</p>
                   </div>
-                  {rankBy === "richest" ? (
-                    <>
-                      <div className="hidden sm:block text-right shrink-0">
-                        <div className="font-mono text-sm font-bold">
-                          {e.wins}-{e.losses}{e.pushes > 0 ? `-${e.pushes}` : ""}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Record</div>
-                      </div>
-                      <div className="text-right shrink-0 w-16 sm:w-20">
-                        <div
-                          className={`font-mono text-sm font-bold ${
-                            e.profit != null && e.profit > 0 ? "text-chart-1 text-glow-success" : e.profit != null && e.profit < 0 ? "text-chart-2 text-glow-destructive" : ""
-                          }`}
-                        >
-                          {e.profit != null && e.profit > 0 ? "+" : ""}{formatCurrency(e.profit, false)}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                          {e.roi != null ? `${e.roi > 0 ? "+" : ""}${e.roi.toFixed(1)}% ROI` : "Amounts hidden"}
-                        </div>
-                      </div>
-                      <div className="hidden md:block text-right shrink-0 w-16">
-                        <div className="font-mono text-sm">{e.inPlayCount}</div>
-                        <div className="text-[10px] text-muted-foreground uppercase tracking-wider">In Play</div>
-                      </div>
-                    </>
-                  ) : (
                     <>
                       <div className="hidden sm:block text-right shrink-0 w-16 sm:w-20">
                         <div className="font-mono text-sm font-bold" data-testid={`text-postmortem-${e.userId}`}>
@@ -411,7 +349,6 @@ export default function Workspace() {
                         <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Sound</div>
                       </div>
                     </>
-                  )}
                 </button>
               )
             })}
@@ -419,10 +356,7 @@ export default function Workspace() {
         </Card>
       )}
 
-      {/* Head-to-head drill-in — velvet rope for free accounts */}
-      {selectedEntry && !isPro && !isProLoading && !isProUnknown && (
-        <UpgradeCard compact feature="Head-to-head compare" />
-      )}
+      {/* Head-to-head drill-in, free basic process compare */}
       {selectedEntry && them && (
         <div className="space-y-4" data-testid="section-head-to-head">
           <div className="flex items-center justify-between">
@@ -446,7 +380,7 @@ export default function Workspace() {
               <CardContent className="p-4">
                 {demo && (
                   <p className="mb-3 text-xs font-medium text-primary" data-testid="text-demo-compare-fictional">
-                    Fictional demo amounts. Real crew amounts stay hidden unless they are yours.
+                    Fictional demo crew. Process only; amounts stay hidden.
                   </p>
                 )}
                 <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center mb-4">
@@ -468,14 +402,11 @@ export default function Workspace() {
                 </div>
                 <div className="space-y-2">
                   {([
-                    { label: "Net Profit", a: me.totalProfit, b: them.totalProfit, fmt: (v: number) => `${v > 0 ? "+" : ""}${formatCurrency(v, false)}` },
-                    { label: "ROI", a: me.roi, b: them.roi, fmt: (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%` },
-                    { label: "Win Rate", a: me.winRate, b: them.winRate, fmt: (v: number) => `${v.toFixed(1)}%` },
-                    { label: "Bankroll", a: me.currentBankroll, b: them.currentBankroll, fmt: (v: number) => formatCurrency(v, false) },
                     // Decision quality — who's actually sharp vs. who's the
                     // best liar to themselves. Null means nothing to grade.
                     { label: "Calibration", a: me.calibrationScore, b: them.calibrationScore, fmt: (v: number) => v.toFixed(1) },
-                    { label: "Post-Mortems", a: me.postmortemRate, b: them.postmortemRate, fmt: (v: number) => `${v.toFixed(0)}%` },
+                    { label: "Reviewed", a: me.postmortemRate, b: them.postmortemRate, fmt: (v: number) => `${v.toFixed(0)}%` },
+                    { label: "Avg Confidence", a: me.avgConfidence, b: them.avgConfidence, fmt: (v: number) => v.toFixed(1) },
                     { label: "Sound Calls", a: me.soundRate, b: them.soundRate, fmt: (v: number) => `${v.toFixed(0)}%` },
                   ] as { label: string; a: number | null; b: number | null; fmt: (v: number) => string }[]).map((row) => (
                     <div key={row.label} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-md bg-muted/20 px-3 py-2" data-testid={`row-compare-${row.label.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
