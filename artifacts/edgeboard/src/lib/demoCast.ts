@@ -74,8 +74,8 @@ export type DemoCastWeek = DemoCastLabel & {
 
 type Raw<T> = Omit<T, keyof DemoCastLabel>
 type DemoCastFixture = {
-  cast: (Raw<DemoCastMember> & { weeks: Raw<DemoCastWeekCounts>[] })[]
-  weeks: (Raw<DemoCastWeek> & {
+  cast: (Omit<Raw<DemoCastMember>, "weeks"> & { weeks: Raw<DemoCastWeekCounts>[] })[]
+  weeks: (Omit<Raw<DemoCastWeek>, "receipts" | "passReceipts"> & {
     receipts: (Raw<NonNullable<DemoCastReceipt>> | null)[]
     passReceipts: Raw<DemoCastPassReceipt>[]
   })[]
