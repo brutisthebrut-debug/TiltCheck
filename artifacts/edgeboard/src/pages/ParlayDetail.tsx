@@ -20,6 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ArrowLeft, Brain, Check, X, Minus, Ban, Lock, AlertTriangle, RotateCcw, Lightbulb, Trash2 } from "lucide-react"
 import { SettleMoment, type SettleMomentData } from "@/components/SettleMoment"
 import { QueryErrorCard } from "@/components/QueryErrorCard"
+import { CorrectionComposer } from "@/components/CorrectionComposer"
 import type { LegResult } from "@workspace/api-client-react"
 
 type SettleStatus = 'won' | 'lost' | 'push' | 'void'
@@ -540,6 +541,19 @@ export default function ParlayDetail() {
                   )}
                 </div>
                 
+                <CorrectionComposer
+                  kind="parlay"
+                  id={parlay.id}
+                  notes={parlay.correctionNotes}
+                  correctionCount={parlay.correctionCount}
+                  everSettled={isSettled || !!parlay.firstSettledAt || (parlay.correctionCount ?? 0) > 0}
+                  isOwner={isOwner}
+                  onAdded={() => {
+                    queryClient.invalidateQueries({ queryKey: getGetParlayQueryKey(parlayId) })
+                    queryClient.invalidateQueries({ queryKey: getListParlaysQueryKey() })
+                  }}
+                />
+
                 {isSettled && (parlay.reasoningQuality || parlay.whatHappened || parlay.missReason) && (
                   <div className="space-y-3 pt-2 border-t">
                     <div className="text-sm font-semibold flex items-center gap-2">

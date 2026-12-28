@@ -27,6 +27,8 @@ vi.mock("wouter", () => ({
 }))
 
 vi.mock("@workspace/api-client-react", () => ({
+  useAddBetCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAddParlayCorrection: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGetBet: () => ({ data: betData, isLoading: false, isError: false, refetch: vi.fn(), isRefetching: false }),
   useGetParlay: () => ({ data: parlayData, isLoading: false, isError: false, refetch: vi.fn(), isRefetching: false }),
   useSettleBet: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),

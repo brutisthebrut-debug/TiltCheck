@@ -32,6 +32,7 @@ import type {
   BetUpdate,
   ConsideredPass,
   ConsideredPassInput,
+  CorrectionNoteInput,
   PassShareInput,
   BillingCheckout,
   BillingCheckoutInput,
@@ -2359,6 +2360,56 @@ export const useSettleBet = <TError = ErrorType<unknown>,
       return useMutation(getSettleBetMutationOptions(options));
     }
 
+
+export const getAddBetCorrectionUrl = (id: number,) => {
+  return `/api/bets/${id}/corrections`
+}
+
+/**
+ * Hand-mirrored from OpenAPI operation addBetCorrection pending orval regen.
+ * @summary Append a correction note to an ever-settled bet
+ */
+export const addBetCorrection = async (id: number,
+    correctionNoteInput: CorrectionNoteInput, options?: RequestInit): Promise<Bet> => {
+  return customFetch<Bet>(getAddBetCorrectionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(correctionNoteInput)
+  }
+);}
+
+export const getAddBetCorrectionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addBetCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addBetCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext> => {
+const mutationKey = ['addBetCorrection'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addBetCorrection>>, {id: number;data: BodyType<CorrectionNoteInput>}> = (props) => {
+          const {id,data} = props ?? {};
+          return  addBetCorrection(id,data,requestOptions)
+        }
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddBetCorrectionMutationResult = NonNullable<Awaited<ReturnType<typeof addBetCorrection>>>
+    export type AddBetCorrectionMutationBody = BodyType<CorrectionNoteInput>
+    export type AddBetCorrectionMutationError = ErrorType<unknown>
+
+export const useAddBetCorrection = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addBetCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addBetCorrection>>,
+        TError,
+        {id: number;data: BodyType<CorrectionNoteInput>},
+        TContext
+      > => {
+      return useMutation(getAddBetCorrectionMutationOptions(options));
+    }
+
 export const getUnsettleBetUrl = (id: number,) => {
 
 
@@ -3322,6 +3373,56 @@ export const useSettleParlay = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSettleParlayMutationOptions(options));
+    }
+
+
+export const getAddParlayCorrectionUrl = (id: number,) => {
+  return `/api/parlays/${id}/corrections`
+}
+
+/**
+ * Hand-mirrored from OpenAPI operation addParlayCorrection pending orval regen.
+ * @summary Append a correction note to an ever-settled parlay
+ */
+export const addParlayCorrection = async (id: number,
+    correctionNoteInput: CorrectionNoteInput, options?: RequestInit): Promise<Parlay> => {
+  return customFetch<Parlay>(getAddParlayCorrectionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(correctionNoteInput)
+  }
+);}
+
+export const getAddParlayCorrectionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addParlayCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addParlayCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext> => {
+const mutationKey = ['addParlayCorrection'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addParlayCorrection>>, {id: number;data: BodyType<CorrectionNoteInput>}> = (props) => {
+          const {id,data} = props ?? {};
+          return  addParlayCorrection(id,data,requestOptions)
+        }
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddParlayCorrectionMutationResult = NonNullable<Awaited<ReturnType<typeof addParlayCorrection>>>
+    export type AddParlayCorrectionMutationBody = BodyType<CorrectionNoteInput>
+    export type AddParlayCorrectionMutationError = ErrorType<unknown>
+
+export const useAddParlayCorrection = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addParlayCorrection>>, TError,{id: number;data: BodyType<CorrectionNoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addParlayCorrection>>,
+        TError,
+        {id: number;data: BodyType<CorrectionNoteInput>},
+        TContext
+      > => {
+      return useMutation(getAddParlayCorrectionMutationOptions(options));
     }
 
 export const getUnsettleParlayUrl = (id: number,) => {

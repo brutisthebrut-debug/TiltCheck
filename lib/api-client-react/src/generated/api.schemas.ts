@@ -488,6 +488,11 @@ export interface CorrectionNote {
   createdAt: string;
 }
 
+export interface CorrectionNoteInput {
+  /** @minLength 1 @maxLength 1000 */
+  note: string;
+}
+
 export interface Bet {
   id: number;
   userId: number;
