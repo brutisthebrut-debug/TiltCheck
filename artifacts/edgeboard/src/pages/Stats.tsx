@@ -454,6 +454,7 @@ export default function Stats() {
     losses: summary.straightBetRecord.losses + summary.parlayRecord.losses,
     pushes: summary.straightBetRecord.pushes + summary.parlayRecord.pushes,
     filterLabel: sliceLabel() || "All time",
+    fictional: typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/")),
   }
 
   // Step 1: open the preview so the bettor can eyeball the card first
@@ -1066,8 +1067,10 @@ export default function Stats() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+            <>
+            <p className="mb-2 text-xs text-muted-foreground md:hidden">Scroll sideways for every column.</p>
+            <div className="max-w-full overflow-x-auto overscroll-x-contain" data-testid="scroll-sport-breakdown" tabIndex={0} role="region" aria-label="Sport breakdown table, scroll sideways">
+              <table className="w-full min-w-[720px] text-sm text-left">
                 <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b">
                   <tr>
                     <th className="px-4 py-3 font-medium">Sport</th>
@@ -1098,6 +1101,7 @@ export default function Stats() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>

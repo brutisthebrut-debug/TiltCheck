@@ -137,7 +137,8 @@ export default function EdgeFinder() {
                 <CardDescription>A made-up bettor's report — yours gets cut from your own graded record.</CardDescription>
               </CardHeader>
               <CardContent className="opacity-60 pointer-events-none select-none">
-                <table className="w-full text-sm text-left">
+                <div className="pointer-events-auto max-w-full overflow-x-auto overscroll-x-contain" data-testid="scroll-edge-sample" tabIndex={0} role="region" aria-label="Sample Edge Finder table, scroll sideways">
+                <table className="w-full min-w-[560px] text-sm text-left">
                   <caption className="sr-only">
                     Sample Edge Finder report with fictional data — illustrates the lanes, records, and ROI you'd see for your own graded bets with Pro.
                   </caption>
@@ -166,6 +167,7 @@ export default function EdgeFinder() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </CardContent>
             </Card>
           </>
@@ -477,8 +479,10 @@ export default function EdgeFinder() {
                 No settled bets in this slice yet.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+              <>
+              <p className="mb-2 text-xs text-muted-foreground md:hidden">Scroll sideways for every column.</p>
+              <div className="max-w-full overflow-x-auto overscroll-x-contain" data-testid={`scroll-edge-${dim.id}`} tabIndex={0} role="region" aria-label={`${dim.title} table, scroll sideways`}>
+                <table className="w-full min-w-[720px] text-sm text-left">
                   <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b">
                     <tr>
                       <th className="px-4 py-3 font-medium">Lane</th>
@@ -539,6 +543,7 @@ export default function EdgeFinder() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </CardContent>
         </Card>

@@ -26,6 +26,24 @@ describe("StatsShareCard process brag", () => {
     expect(screen.queryByText(/ROI|streak|Best Sport|\$/i)).toBeNull()
   })
 
+  it("labels fictional demo data inside both exported cards", () => {
+    const { unmount } = render(<StatsShareCard data={{ ...data, fictional: true }} />)
+    expect(screen.getByTestId("share-fictional-label").textContent).toContain("Fictional demo data")
+    expect(screen.getByText(/Not real results or proof/)).toBeTruthy()
+    unmount()
+    render(<StatsShareCardPortrait data={{ ...data, fictional: true }} />)
+    expect(screen.getByTestId("share-fictional-label").textContent).toContain("Fictional demo data")
+    expect(screen.getByText(/Not real results or proof/)).toBeTruthy()
+  })
+
+  it("does not label a real tape fictional", () => {
+    const { unmount } = render(<StatsShareCard data={data} />)
+    expect(screen.queryByTestId("share-fictional-label")).toBeNull()
+    unmount()
+    render(<StatsShareCardPortrait data={data} />)
+    expect(screen.queryByTestId("share-fictional-label")).toBeNull()
+  })
+
   it("portrait card shows process and no money or streak claim", () => {
     render(<StatsShareCardPortrait data={data} />)
     expect(screen.getByText("Calibration Spread")).toBeTruthy()

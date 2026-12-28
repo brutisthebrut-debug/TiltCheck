@@ -228,8 +228,8 @@ export default function Bets() {
         </div>
 
         <Card className="overflow-hidden bg-card hidden sm:block">
-          <div className="overflow-x-auto">
-            <Table>
+          <div className="max-w-full overflow-x-auto overscroll-x-contain" data-testid="scroll-bets-table">
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>

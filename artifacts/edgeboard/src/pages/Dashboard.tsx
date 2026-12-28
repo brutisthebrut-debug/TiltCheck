@@ -46,6 +46,7 @@ const MISS_REASON_LABELS: Record<string, string> = {
 
 export default function Dashboard() {
   const { activeUser, isLoading: isUserLoading } = useUser();
+  const demo = typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/"))
 
   const { data: stats, isLoading: isStatsLoading, isError: isStatsError, refetch: refetchStats, isRefetching: isStatsRefetching } = useGetStatsSummary(
     { userId: activeUser?.id }, 
@@ -395,9 +396,8 @@ export default function Dashboard() {
       {/* Weekly recap teaser */}
       {recapUnseen && (
         <Link href="/recap" data-testid="card-recap-teaser" className="block">
-          <Card className="border-chart-5/50 bg-chart-5/10 glow-purple transition-all duration-300 hover:scale-[1.01] hover:bg-chart-5/20 cursor-pointer relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-chart-5/10 to-transparent -translate-x-full animate-[shimmer_2s_infinite]" />
-            <CardContent className="flex items-center gap-4 py-5">
+          <Card className="border-chart-5/50 bg-card cursor-pointer relative overflow-hidden">
+            <CardContent className="relative z-10 flex items-center gap-4 py-5">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-chart-5/20 ring-1 ring-chart-5/50">
                 <Newspaper className="h-6 w-6 text-chart-5 drop-shadow-[0_0_8px_hsl(var(--chart-5)/0.8)]" />
               </div>
@@ -595,7 +595,7 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Current Bankroll</CardTitle>
+            <CardTitle className="text-sm font-medium">Current Bankroll{demo ? " (fictional)" : ""}</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -631,7 +631,7 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">ROI</CardTitle>
+            <CardTitle className="text-sm font-medium">ROI{demo ? " (fictional)" : ""}</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
