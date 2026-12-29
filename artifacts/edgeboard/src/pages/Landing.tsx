@@ -3,7 +3,7 @@ import { Layers, Lock, Eye, Timer, Receipt, ArrowRight, ArrowUpRight, ArrowDownR
 import { Button } from "@/components/ui/button"
 
 // Draft A landing, approved Dec 23, 2026, signup energy added Dec 27, 2026.
-// Truth rules: no pricing or charging claims (checkout disabled, PR #17),
+// Truth rules: approved pricing test shown with checkout closed (PR #17),
 // fictional mock labeled inside the card, ritual beats that are not shipped
 // yet carry a status label, harm line on the page, no picks or tout language.
 
@@ -157,6 +157,25 @@ export default function Landing() {
           </div>
           <p className="mt-6 text-center text-sm font-bold" data-testid="text-crew-line">
             A private room for friends who roast the rationale, not the bankroll.
+          </p>
+        </section>
+
+        <section className="mx-auto max-w-5xl px-6 pb-16" data-testid="section-pricing">
+          <h2 className="text-center text-xs uppercase tracking-[0.3em] text-muted-foreground">Founding pricing test</h2>
+          <div className="mt-8 grid gap-4 text-left sm:grid-cols-2">
+            <div className="rounded-lg border border-border/60 bg-card p-5">
+              <h3 className="text-sm font-bold tracking-widest">FOUNDING PRO</h3>
+              <p className="mt-2 text-2xl font-bold">$12/month <span className="text-sm font-normal text-muted-foreground">or $99/year</span></p>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Capped founding offer: $70/year for the first 25 paid users or first 5 crews.</p>
+            </div>
+            <div className="rounded-lg border border-border/60 bg-card p-5">
+              <h3 className="text-sm font-bold tracking-widest">CREW</h3>
+              <p className="mt-2 text-2xl font-bold">$39/month</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Founding crew admin pays, up to 8 members. Amounts stay hidden, process stays loud.</p>
+            </div>
+          </div>
+          <p className="mt-4 text-center text-xs font-bold uppercase tracking-widest text-muted-foreground" data-testid="text-checkout-closed">
+            Checkout is not open yet. No charge today.
           </p>
         </section>
 

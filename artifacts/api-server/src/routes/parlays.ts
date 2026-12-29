@@ -10,6 +10,7 @@ import { likeContains, clampPageSize } from "../lib/search";
 import { userScopeCondition, getSocialUsers, userInSocialScope } from "../lib/scope";
 import { lockUserLedger } from "../lib/ledger";
 import { crewSortError } from "../lib/crewOrdering";
+import { isDemoRequest } from "../middlewares/demo";
 import { isRealCalendarDate, INVALID_GAME_DATE_MESSAGE } from "../lib/dates";
 import {
   isValidAmericanOdds,
@@ -67,8 +68,8 @@ async function earliestSettlementLedgerAt(userId: number, parlayId: number): Pro
   return rows[0]?.createdAt ?? null;
 }
 
-export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName: string, viewerId?: number | null) {
-  const isOwner = viewerId != null && viewerId === p.userId;
+export async function formatParlay(p: typeof parlaysTable.$inferSelect, userName: string, viewerId?: number | null, hideAmounts = false) {
+  const isOwner = !hideAmounts && viewerId != null && viewerId === p.userId;
   const legs = await db.select().from(parlayLegsTable).where(eq(parlayLegsTable.parlayId, p.id));
   return {
     id: p.id,
@@ -127,7 +128,7 @@ router.get("/parlays", async (req, res): Promise<void> => {
     return;
   }
   // Sportsbook is owner-only; filtering a crew list by it leaks by inclusion.
-  const ownTapeOnly = userId != null && req.currentUser?.id === userId;
+  const ownTapeOnly = !isDemoRequest(req) && userId != null && req.currentUser?.id === userId;
   if (sportsbook != null && !ownTapeOnly) {
     res.status(400).json({ error: "Sportsbook filter is owner-only. Crew lists order and filter by process and time only." });
     return;
@@ -178,7 +179,7 @@ router.get("/parlays", async (req, res): Promise<void> => {
     .offset(Math.max(0, offset ?? 0));
 
   const results = await Promise.all(
-    rows.map(({ parlay, user }) => formatParlay(parlay, user?.displayName ?? "Unknown", req.currentUser?.id))
+    rows.map(({ parlay, user }) => formatParlay(parlay, user?.displayName ?? "Unknown", req.currentUser?.id, isDemoRequest(req)))
   );
   res.json(results);
 });
@@ -278,7 +279,7 @@ router.get("/parlays/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Parlay not found" });
     return;
   }
-  res.json(await formatParlay(rows[0].parlay, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id));
+  res.json(await formatParlay(rows[0].parlay, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id, isDemoRequest(req)));
 });
 
 // PATCH /parlays/:id

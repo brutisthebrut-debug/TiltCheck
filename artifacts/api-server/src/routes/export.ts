@@ -4,6 +4,7 @@ import { db, betsTable, parlaysTable, parlayLegsTable, transactionsTable } from 
 import { dayOf } from "@workspace/weeks";
 import { requireProfile } from "../middlewares/auth";
 import { toCsv, type CsvValue } from "../lib/csv";
+import { isDemoRequest } from "../middlewares/demo";
 
 const router: IRouter = Router();
 
@@ -38,6 +39,7 @@ export const TRANSACTION_CSV_HEADER = [
 
 // GET /export/bets.csv — signed-in user's straight bets, oldest first.
 router.get("/export/bets.csv", requireProfile, async (req, res): Promise<void> => {
+  const demo = isDemoRequest(req);
   const userId = req.currentUser!.id;
   const rows = await db
     .select()
@@ -52,15 +54,15 @@ router.get("/export/bets.csv", requireProfile, async (req, res): Promise<void> =
     b.betType,
     b.pick,
     b.odds,
-    Number(b.stake),
-    Number(b.potentialPayout),
-    b.actualPayout != null ? Number(b.actualPayout) : null,
+    demo ? null : Number(b.stake),
+    demo ? null : Number(b.potentialPayout),
+    !demo && b.actualPayout != null ? Number(b.actualPayout) : null,
     b.status,
     b.gameDate,
-    b.sportsbook ?? null,
+    demo ? null : (b.sportsbook ?? null),
     b.confidenceScore,
     (b.tags ?? []).join("; "),
-    b.rationale ?? null,
+    demo ? null : (b.rationale ?? null),
     b.createdAt.toISOString(),
     b.settledAt ? b.settledAt.toISOString() : null,
   ]);
@@ -71,6 +73,7 @@ router.get("/export/bets.csv", requireProfile, async (req, res): Promise<void> =
 // GET /export/parlays.csv — one row per leg, parlay columns repeated so
 // spreadsheets can pivot on parlay_id.
 router.get("/export/parlays.csv", requireProfile, async (req, res): Promise<void> => {
+  const demo = isDemoRequest(req);
   const userId = req.currentUser!.id;
   const parlays = await db
     .select()
@@ -101,10 +104,10 @@ router.get("/export/parlays.csv", requireProfile, async (req, res): Promise<void
         p.name,
         p.status,
         p.odds,
-        Number(p.stake),
-        Number(p.potentialPayout),
-        p.actualPayout != null ? Number(p.actualPayout) : null,
-        p.sportsbook ?? null,
+        demo ? null : Number(p.stake),
+        demo ? null : Number(p.potentialPayout),
+        !demo && p.actualPayout != null ? Number(p.actualPayout) : null,
+        demo ? null : (p.sportsbook ?? null),
         p.confidenceScore,
         p.createdAt.toISOString(),
         p.settledAt ? p.settledAt.toISOString() : null,
@@ -126,6 +129,7 @@ router.get("/export/parlays.csv", requireProfile, async (req, res): Promise<void
 
 // GET /export/bankroll.csv — the signed-in user's full ledger, oldest first.
 router.get("/export/bankroll.csv", requireProfile, async (req, res): Promise<void> => {
+  const demo = isDemoRequest(req);
   const userId = req.currentUser!.id;
   const rows = await db
     .select()
@@ -136,9 +140,9 @@ router.get("/export/bankroll.csv", requireProfile, async (req, res): Promise<voi
   const data: CsvValue[][] = rows.map((t) => [
     t.id,
     t.type,
-    Number(t.amount),
-    Number(t.balanceAfter),
-    t.note ?? null,
+    demo ? null : Number(t.amount),
+    demo ? null : Number(t.balanceAfter),
+    demo ? null : (t.note ?? null),
     t.referenceType ?? null,
     t.referenceId ?? null,
     t.createdAt.toISOString(),

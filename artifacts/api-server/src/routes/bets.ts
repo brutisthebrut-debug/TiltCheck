@@ -19,6 +19,7 @@ import { likeContains, clampPageSize } from "../lib/search";
 import { userScopeCondition, getSocialUsers, userInSocialScope } from "../lib/scope";
 import { lockUserLedger } from "../lib/ledger";
 import { crewSortError } from "../lib/crewOrdering";
+import { isDemoRequest } from "../middlewares/demo";
 
 const router: IRouter = Router();
 
@@ -47,8 +48,11 @@ async function earliestSettlementLedgerAt(userId: number, betId: number): Promis
   return rows[0]?.createdAt ?? null;
 }
 
-export function formatBet(b: typeof betsTable.$inferSelect, userName: string, viewerId?: number | null) {
-  const isOwner = viewerId != null && viewerId === b.userId;
+export function formatBet(b: typeof betsTable.$inferSelect, userName: string, viewerId?: number | null, hideAmounts = false) {
+  // Demo POV is a fictional member, not the visitor: amounts hide uniformly
+  // for every cast member, including the POV member (Mav). Owner money in
+  // the real app is unchanged.
+  const isOwner = !hideAmounts && viewerId != null && viewerId === b.userId;
   return {
     id: b.id,
     userId: b.userId,
@@ -110,7 +114,7 @@ router.get("/bets", async (req, res): Promise<void> => {
   // Stake and sportsbook are owner-only fields. Filtering a crew list by
   // them would leak hidden amounts by inclusion, so they only apply when
   // the list is exactly the viewer's own tape.
-  const ownTapeOnly = userId != null && req.currentUser?.id === userId;
+  const ownTapeOnly = !isDemoRequest(req) && userId != null && req.currentUser?.id === userId;
   if ((stakeMin != null || stakeMax != null || sportsbook != null) && !ownTapeOnly) {
     res.status(400).json({ error: "Stake and sportsbook filters are owner-only. Crew lists order and filter by process and time only." });
     return;
@@ -147,7 +151,7 @@ router.get("/bets", async (req, res): Promise<void> => {
     .limit(clampPageSize(limit, 50))
     .offset(Math.max(0, offset ?? 0));
 
-  res.json(rows.map(({ bet, user }) => formatBet(bet, user?.displayName ?? "Unknown", req.currentUser?.id)));
+  res.json(rows.map(({ bet, user }) => formatBet(bet, user?.displayName ?? "Unknown", req.currentUser?.id, isDemoRequest(req))));
 });
 
 // POST /bets — always created for the signed-in user
@@ -210,7 +214,7 @@ router.get("/bets/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Bet not found" });
     return;
   }
-  res.json(formatBet(rows[0].bet, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id));
+  res.json(formatBet(rows[0].bet, rows[0].user?.displayName ?? "Unknown", req.currentUser?.id, isDemoRequest(req)));
 });
 
 // PATCH /bets/:id
