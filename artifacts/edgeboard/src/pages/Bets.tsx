@@ -40,6 +40,7 @@ const numOrUndef = (s: string) => {
 export default function Bets() {
   const { activeUser } = useUser()
   const [, navigate] = useLocation()
+  const demo = typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/"))
   const [oddsFormat] = useOddsFormat()
   const { filters, update, clear } = useUrlFilters("/bets")
   const filtersActive = hasActiveFilters(filters)
@@ -48,16 +49,16 @@ export default function Bets() {
     ...(filters.status !== "all" ? { status: filters.status as ListBetsParams["status"] } : {}),
     ...(filters.mine && activeUser ? { userId: activeUser.id } : {}),
     ...(filters.sport ? { sport: filters.sport } : {}),
-    ...(filters.sportsbook ? { sportsbook: filters.sportsbook } : {}),
+    ...(!demo && filters.sportsbook ? { sportsbook: filters.sportsbook } : {}),
     ...(filters.q ? { q: filters.q } : {}),
     ...(filters.from ? { dateFrom: filters.from } : {}),
     ...(filters.to ? { dateTo: filters.to } : {}),
     ...(intOrUndef(filters.oddsMin) !== undefined ? { oddsMin: intOrUndef(filters.oddsMin) } : {}),
     ...(intOrUndef(filters.oddsMax) !== undefined ? { oddsMax: intOrUndef(filters.oddsMax) } : {}),
     ...(filters.day && DAY_NAMES[filters.day] ? { day: filters.day as ListBetsParams["day"] } : {}),
-    ...(numOrUndef(filters.stakeMin) !== undefined ? { stakeMin: numOrUndef(filters.stakeMin) } : {}),
-    ...(numOrUndef(filters.stakeMax) !== undefined ? { stakeMax: numOrUndef(filters.stakeMax) } : {}),
-  }), [filters, activeUser])
+    ...(!demo && numOrUndef(filters.stakeMin) !== undefined ? { stakeMin: numOrUndef(filters.stakeMin) } : {}),
+    ...(!demo && numOrUndef(filters.stakeMax) !== undefined ? { stakeMax: numOrUndef(filters.stakeMax) } : {}),
+  }), [filters, activeUser, demo])
 
   // Chips for the Edge Finder drill-down filters — they arrive via deep
   // links, so they need a visible, removable representation here.
@@ -77,8 +78,8 @@ export default function Bets() {
   if (filters.day && DAY_NAMES[filters.day]) {
     drillChips.push({ key: "day", label: DAY_NAMES[filters.day], remove: () => update({ day: null }) })
   }
-  const stakeMinN = numOrUndef(filters.stakeMin)
-  const stakeMaxN = numOrUndef(filters.stakeMax)
+  const stakeMinN = demo ? undefined : numOrUndef(filters.stakeMin)
+  const stakeMaxN = demo ? undefined : numOrUndef(filters.stakeMax)
   if (stakeMinN !== undefined || stakeMaxN !== undefined) {
     const label =
       stakeMinN !== undefined && stakeMaxN !== undefined
@@ -118,7 +119,7 @@ export default function Bets() {
           <p className="text-muted-foreground mt-1">Track and review your individual plays.</p>
         </div>
         <div className="flex gap-2">
-          <ExportCsvButton fetchCsv={exportBetsCsv} filenameStem="bets" testId="button-export-bets-csv" />
+          {!demo && <ExportCsvButton fetchCsv={exportBetsCsv} filenameStem="bets" testId="button-export-bets-csv" />}
           <Button asChild>
             <Link href="/bets/new">
               <Plus className="mr-2 h-4 w-4" />
@@ -207,7 +208,7 @@ export default function Bets() {
                 date={formatDate(bet.gameDate)}
                 bettor={bet.userName}
                 odds={isDeadZoneOdds(bet.odds) ? formatOdds(bet.odds) : formatOddsAs(bet.odds, oddsFormat)}
-                stake={formatCurrency(bet.stake)}
+                stake={demo ? "Hidden" : formatCurrency(bet.stake)}
                 status={bet.status}
                 testId={`card-bet-${bet.id}`}
               />
@@ -300,7 +301,7 @@ export default function Bets() {
                           formatOddsAs(bet.odds, oddsFormat)
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-mono">{formatCurrency(bet.stake)}</TableCell>
+                      <TableCell className="text-right font-mono">{demo ? "Hidden" : formatCurrency(bet.stake)}</TableCell>
                       <TableCell>
                         <Badge variant={bet.status as any}>{bet.status.toUpperCase()}</Badge>
                       </TableCell>

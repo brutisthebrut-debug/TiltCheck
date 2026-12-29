@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // Draft A landing regression: signup-first hero with the approved lines,
-// fictional mock labeled inside the card, harm line present, and no
-// pricing or charging claims while checkout is disabled.
+// fictional mock labeled inside the card, harm line present, approved
+// pricing test with checkout closed, no stale $9.99.
 
 import { describe, it, expect, afterEach } from "vitest"
 import { render, screen, cleanup } from "@testing-library/react"
@@ -37,12 +37,16 @@ describe("Draft A landing", () => {
     expect(screen.getByTestId("text-harm-line").textContent).toContain("21+")
   })
 
-  it("makes no pricing or charging claims", () => {
+  it("shows approved founding pricing test with checkout closed, no stale price", () => {
     const { container } = render(<Landing />)
     const text = container.textContent ?? ""
-    expect(text).not.toMatch(/\$\d+\s*\/\s*(month|mo|year|yr)/i)
-    expect(text).not.toMatch(/per month|checkout|subscribe now/i)
-    expect(text).not.toMatch(/\$\d/)
-    expect(text).not.toMatch(/free beta|start free/i)
+    expect(screen.getByTestId("section-pricing").textContent).toContain("$12/month")
+    expect(text).toContain("$99/year")
+    expect(text).toContain("$70/year")
+    expect(text).toContain("first 25 paid users or first 5 crews")
+    expect(text).toContain("$39/month")
+    expect(screen.getByTestId("text-checkout-closed").textContent).toContain("Checkout is not open yet. No charge today.")
+    expect(text).not.toContain("$9.99")
+    expect(text).not.toMatch(/subscribe now|start free|free beta/i)
   })
 })

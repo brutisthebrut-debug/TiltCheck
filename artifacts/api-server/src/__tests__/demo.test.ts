@@ -38,6 +38,27 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 import app from "../app";
 import { db, pool, usersTable, betsTable } from "@workspace/db";
 
+
+function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  const src = text.replace(/^\ufeff/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+    else if (c !== "\r") field += c;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  const [header, ...data] = rows.filter((r) => r.length > 1);
+  return data.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])));
+}
+
 const createdUserIds: number[] = [];
 let counter = 0;
 
@@ -124,6 +145,49 @@ describe("demo board — public reads", () => {
     const bets = await request(app).get("/api/demo/bets");
     expect(bets.status).toBe(200);
     expect(bets.body.length).toBeGreaterThan(0);
+    // Amounts hide uniformly in demo, including POV member Mav: the demo
+    // session browses as Mav, but the visitor is not Mav.
+    expect(bets.body.some((b: { userId: number }) => b.userId === demoUserId)).toBe(true);
+    for (const bet of bets.body) {
+      expect(bet.stake).toBeNull();
+      expect(bet.potentialPayout).toBeNull();
+      expect(bet.actualPayout).toBeNull();
+    }
+    const parlays = await request(app).get("/api/demo/parlays");
+    expect(parlays.status).toBe(200);
+    expect(parlays.body.length).toBeGreaterThan(0);
+    expect(parlays.body.some((p: { userId: number }) => p.userId === demoUserId)).toBe(true);
+    for (const parlay of parlays.body) {
+      expect(parlay.stake).toBeNull();
+      expect(parlay.potentialPayout).toBeNull();
+      expect(parlay.actualPayout).toBeNull();
+    }
+    expect(demoBetId).toBeDefined();
+    const detail = await request(app).get(`/api/demo/bets/${demoBetId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.stake).toBeNull();
+    expect(detail.body.potentialPayout).toBeNull();
+    expect(detail.body.actualPayout).toBeNull();
+    const parlayDetail = await request(app).get(`/api/demo/parlays/${parlays.body[0].id}`);
+    expect(parlayDetail.status).toBe(200);
+    expect(parlayDetail.body.stake).toBeNull();
+    expect(parlayDetail.body.potentialPayout).toBeNull();
+    expect(parlayDetail.body.actualPayout).toBeNull();
+    // Filter oracle: demo POV must not unlock owner-only stake/sportsbook filters.
+    expect((await request(app).get(`/api/demo/bets?userId=${demoUserId}&stakeMin=1`)).status).toBe(400);
+    expect((await request(app).get(`/api/demo/bets?userId=${demoUserId}&sportsbook=DraftKings`)).status).toBe(400);
+    expect((await request(app).get(`/api/demo/parlays?userId=${demoUserId}&sportsbook=DraftKings`)).status).toBe(400);
+    for (const [path, blankFields] of [
+      ["/api/demo/export/bets.csv", ["stake", "potential_payout", "actual_payout", "sportsbook", "rationale"]],
+      ["/api/demo/export/parlays.csv", ["stake", "potential_payout", "actual_payout", "sportsbook"]],
+      ["/api/demo/export/bankroll.csv", ["amount", "balance_after", "note"]],
+    ] as const) {
+      const csv = await request(app).get(path);
+      expect(csv.status).toBe(200);
+      const rows = parseCsv(csv.text);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) for (const field of blankFields) expect(row[field]).toBe("");
+    }
 
     const recap = await request(app).get("/api/demo/stats/recap");
     expect(recap.status).toBe(200);
@@ -198,7 +262,14 @@ describe("demo/real world isolation", () => {
       confidenceScore: 7,
     });
     expect(created.status).toBe(201);
+    expect(created.body.stake).toBe(50);
     const realBetId = created.body.id;
+    const ownDetail = await request(app).get(`/api/bets/${realBetId}`);
+    expect(ownDetail.status).toBe(200);
+    expect(ownDetail.body.stake).toBe(50);
+    const ownFiltered = await request(app).get(`/api/bets?userId=${real.id}&stakeMin=1`);
+    expect(ownFiltered.status).toBe(200);
+    expect(ownFiltered.body.some((b: { id: number; stake: number }) => b.id === realBetId && b.stake === 50)).toBe(true);
 
     // Real session probing a demo bet id → 404
     const demoBetFromReal = await request(app).get(`/api/bets/${demoBetId}`);

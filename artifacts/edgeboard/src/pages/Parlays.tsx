@@ -24,6 +24,7 @@ const PAGE_SIZE = 25
 export default function Parlays() {
   const { activeUser } = useUser()
   const [, navigate] = useLocation()
+  const demo = typeof window !== "undefined" && (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/"))
   const [oddsFormat] = useOddsFormat()
   const { filters, update, clear } = useUrlFilters("/parlays")
   const filtersActive = hasActiveFilters(filters)
@@ -32,11 +33,11 @@ export default function Parlays() {
     ...(filters.status !== "all" ? { status: filters.status as ListParlaysParams["status"] } : {}),
     ...(filters.mine && activeUser ? { userId: activeUser.id } : {}),
     ...(filters.sport ? { sport: filters.sport } : {}),
-    ...(filters.sportsbook ? { sportsbook: filters.sportsbook } : {}),
+    ...(!demo && filters.sportsbook ? { sportsbook: filters.sportsbook } : {}),
     ...(filters.q ? { q: filters.q } : {}),
     ...(filters.from ? { dateFrom: filters.from } : {}),
     ...(filters.to ? { dateTo: filters.to } : {}),
-  }), [filters, activeUser])
+  }), [filters, activeUser, demo])
 
   const {
     data,
@@ -67,7 +68,7 @@ export default function Parlays() {
           <p className="text-muted-foreground mt-1">Track multi-leg bets and longshots.</p>
         </div>
         <div className="flex gap-2">
-          <ExportCsvButton fetchCsv={exportParlaysCsv} filenameStem="parlays" testId="button-export-parlays-csv" />
+          {!demo && <ExportCsvButton fetchCsv={exportParlaysCsv} filenameStem="parlays" testId="button-export-parlays-csv" />}
           <Button asChild>
             <Link href="/parlays/new">
               <Plus className="mr-2 h-4 w-4" />
@@ -137,7 +138,7 @@ export default function Parlays() {
                 date={formatDate(parlay.createdAt)}
                 bettor={parlay.userName}
                 odds={formatOddsAs(parlay.odds, oddsFormat)}
-                stake={formatCurrency(parlay.stake)}
+                stake={demo ? "Hidden" : formatCurrency(parlay.stake)}
                 status={parlay.status}
                 testId={`card-parlay-${parlay.id}`}
               />
@@ -215,7 +216,7 @@ export default function Parlays() {
                         <Badge variant="outline">{parlay.legs?.length || 0} legs</Badge>
                       </TableCell>
                       <TableCell className="font-mono text-primary">{formatOddsAs(parlay.odds, oddsFormat)}</TableCell>
-                      <TableCell className="text-right font-mono">{formatCurrency(parlay.stake)}</TableCell>
+                      <TableCell className="text-right font-mono">{demo ? "Hidden" : formatCurrency(parlay.stake)}</TableCell>
                       <TableCell>
                         <Badge variant={parlay.status as any}>{parlay.status.toUpperCase()}</Badge>
                       </TableCell>
