@@ -448,7 +448,7 @@ describe("demo Recap process headlines", () => {
 
     expect(container.textContent).toContain("Your week")
     expect(container.textContent).toContain("6-3")
-    expect(container.textContent).toContain("+$125.00")
+    expect(container.textContent).toContain("+$125")
     expect(container.textContent).toContain("+2.5u")
     expect(container.textContent).toContain("+27.8% ROI")
     expect(container.textContent).toContain("A winning week")
@@ -546,23 +546,23 @@ describe("demo Bankroll process ledger", () => {
 
     expect(container.textContent).toContain("Bankroll")
     expect(container.textContent).toContain("Current Balance")
-    expect(container.textContent).toContain("$6,425.00")
+    expect(container.textContent).toContain("$6,425")
     expect(container.textContent).toContain("Net P/L:")
-    expect(container.textContent).toContain("+$125.00")
+    expect(container.textContent).toContain("+$125")
     expect(container.textContent).toContain("Total ROI")
     expect(container.textContent).toContain("+2.5%")
     expect(container.textContent).toContain("Starting Balance")
-    expect(container.textContent).toContain("$5,000.00")
+    expect(container.textContent).toContain("$5,000")
     expect(container.textContent).toContain("Deposited")
-    expect(container.textContent).toContain("$1,500.00")
+    expect(container.textContent).toContain("$1,500")
     expect(container.textContent).toContain("Withdrawn")
-    expect(container.textContent).toContain("$200.00")
+    expect(container.textContent).toContain("$200")
     expect(container.textContent).toContain("Balance Over Time")
     expect(container.textContent).toContain("Transaction History")
     expect(container.textContent).toContain("Bet Win")
     expect(container.textContent).toContain("bet-$888.88")
     expect(container.textContent).toContain("$1,500 reload")
-    expect(container.textContent).toContain("Bal: $6,425.00")
+    expect(container.textContent).toContain("Bal: $6,425")
 
     // Owner controls all present.
     expect(screen.getByTestId("button-export-bankroll-csv")).toBeTruthy()
@@ -574,7 +574,7 @@ describe("demo Bankroll process ledger", () => {
     const ownerData = harness.chart.chartData[harness.chart.chartData.length - 1]
     expect(ownerData.map((d) => d.balance)).toEqual([5000, 6500, 6875, 6625, 6625, 6425])
     const ownerFormatter = harness.chart.tooltipFormatters[harness.chart.tooltipFormatters.length - 1]
-    expect(ownerFormatter?.(6425)).toEqual(["$6,425.00", "Balance"])
+    expect(ownerFormatter?.(6425)).toEqual(["$6,425", "Balance"])
 
     expect(screen.queryByTestId("card-demo-ledger-process")).toBeNull()
     expect(screen.queryByTestId("text-demo-bankroll-fictional")).toBeNull()
