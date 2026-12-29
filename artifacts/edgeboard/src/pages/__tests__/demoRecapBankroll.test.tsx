@@ -348,7 +348,9 @@ vi.mock("@workspace/api-client-react", () => ({
       : harness.bankrollMode === "error"
         ? queryError()
         : queryOk(bankroll),
-  listTransactions: vi.fn().mockResolvedValue(transactions),
+  // Lazy: the hoisted mock factory runs during import, before the
+  // transactions fixture initializes, so resolve it at call time.
+  listTransactions: vi.fn(() => Promise.resolve(transactions)),
   useGetBankrollHistory: () => queryOk(history),
   getGetBankrollQueryKey: (p: unknown) => ["bankroll", p],
   getListTransactionsQueryKey: (p: unknown) => ["transactions", p],
