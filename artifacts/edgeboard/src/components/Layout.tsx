@@ -45,9 +45,6 @@ const navItems = [
 const mobilePrimaryItems = navItems.filter((item) =>
   ["Dashboard", "Bets", "Stats", "Recap"].includes(item.name),
 )
-const mobileMoreItems = navItems.filter(
-  (item) => !mobilePrimaryItems.some((primary) => primary.href === item.href),
-)
 
 function routeIsActive(location: string, href: string) {
   return location === href || (href !== "/" && location.startsWith(href))
@@ -98,12 +95,29 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // New week's tape unopened → dot on the Recap nav slot.
   const recapUnread = !!activeUser && isRecapUnseen(activeUser.recapSeenWeek)
 
+  // Demo profit de-emphasis: inside the fictional demo the Bankroll surface
+  // is the Decision Ledger, in the nav as well as on the page. Href and
+  // owner naming are unchanged. Detection matches the demo pages: the
+  // nested demo router strips /demo from the wouter location, so read the
+  // real pathname.
+  const demo =
+    typeof window !== "undefined" &&
+    (window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/"))
+  const displayNavItems = navItems.map((item) =>
+    demo && item.href === "/bankroll"
+      ? { ...item, name: "Decision Ledger", shortName: "Ledger" }
+      : item,
+  )
+  const displayMobileMoreItems = displayNavItems.filter(
+    (item) => !mobilePrimaryItems.some((primary) => primary.href === item.href),
+  )
+
   const sidebarNavItems = [
-    ...(activeUser?.isFounder ? [...navItems, { name: "Founder", href: "/founder", icon: Crown }] : navItems),
+    ...(activeUser?.isFounder ? [...displayNavItems, { name: "Founder", href: "/founder", icon: Crown }] : displayNavItems),
     { name: "Account", href: "/account", icon: CircleUser },
   ]
 
-  const moreIsActive = mobileMoreItems.some((item) => routeIsActive(location, item.href))
+  const moreIsActive = displayMobileMoreItems.some((item) => routeIsActive(location, item.href))
   const handleSignOut = () => signOut({ redirectUrl: basePath || "/" })
 
   return (
@@ -249,7 +263,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="mb-3 flex items-center justify-between px-1">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary">More from your tape</p>
-              <p className="mt-0.5 text-[10px] text-muted-foreground">Deeper review, crew, and bankroll tools</p>
+              <p className="mt-0.5 text-[10px] text-muted-foreground">{demo ? "Deeper review, crew, and ledger tools" : "Deeper review, crew, and bankroll tools"}</p>
             </div>
             <Button
               variant="ghost"
@@ -272,7 +286,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            {mobileMoreItems.map((item) => {
+            {displayMobileMoreItems.map((item) => {
               const isActive = routeIsActive(location, item.href)
               return (
                 <Link
